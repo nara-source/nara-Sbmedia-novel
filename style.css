@@ -338,7 +338,7 @@ body.chat-open .top-sub{display:none}/* baris info penerbit disembunyikan saat c
    var(--card) .profile-avatar, dihapus khusus avatar berbingkai;
    (2) ornamen bawah menimpa nama/label — nama + label diberi jarak. */
 .avatar-frame-wrap{position:relative;display:inline-flex;flex-shrink:0}
-.avatar-frame{position:absolute;pointer-events:none;object-fit:contain;z-index:3}
+.avatar-frame{position:absolute;pointer-events:none;object-fit:contain;z-index:3;max-width:none;max-height:none}
 /* Avatar berbingkai: hapus border putih .profile-avatar (4px; 3px di
    pemilih). Border itu tampil sebagai cincin putih di antara gradien
    (jari-jari 38px) dan cincin emas (42px) karena lubang frame
