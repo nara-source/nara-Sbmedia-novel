@@ -104,6 +104,7 @@ tr:hover td{background:#faf8ff}
     <button data-tab="penulis" onclick="showTab('penulis')">✍️ Penulis</button>
     <button data-tab="banner" onclick="showTab('banner')">🖼️ Banner</button>
     <button data-tab="event" onclick="showTab('event')">🎪 Event</button>
+    <button data-tab="koin" onclick="showTab('koin')">🪙 Order Koin</button>
   </nav>
   <main>
     <section id="tab-dashboard">
@@ -171,6 +172,17 @@ tr:hover td{background:#faf8ff}
         <div class="toolbar"><button class="btn btn-p btn-sm" onclick="openEventForm()">＋ Tambah Event</button><button class="btn btn-ghost btn-sm" onclick="loadEvents()">Muat Ulang</button></div>
         <div id="eventList"><p class="hint">Memuat...</p></div>
         <p class="hint">Event aktif tampil di halaman Event dan ticker beranda sebagai event yang sedang berlangsung. Paragraf dipisah dengan baris kosong.</p>
+      </div>
+    </section>
+
+    <section id="tab-koin" class="hidden">
+      <div class="card">
+        <div class="toolbar"><button class="btn btn-ghost btn-sm" onclick="loadCoinOrdersAdmin()">Muat Ulang</button></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Order</th><th>Pembeli</th><th>Paket</th><th>Jumlah</th><th>Keterangan</th><th>Metode</th><th>Status</th><th>Tanggal</th><th>Aksi</th></tr></thead>
+          <tbody id="coinOrderRows"><tr><td colspan="9" class="hint">Memuat...</td></tr></tbody>
+        </table></div>
+        <p class="hint" style="margin-top:10px">Cocokkan mutasi masuk (jumlah persis + keterangan KOIN @username) sebelum menekan Lunasi — koin langsung masuk ke akun pembeli.</p>
       </div>
     </section>
   </main>
@@ -252,11 +264,22 @@ tr:hover td{background:#faf8ff}
 <div id="toast"></div>
 
 <script>
-const API_BASE="https://omjfsrkzhmmfwxhrpvww.supabase.co/functions/v1/api";
+/* Backend Forgebase: API lama dijalankan sebagai Edge Function
+   nara-novel. Semua panggilan API = POST envelope
+   {__path,__method,__token,__body} ke API_FUNCTION_URL dengan header
+   apikey (kunci anon publik proyek; aman di frontend). Respons =
+   body API lama persis, status HTTP sama seperti lama. Upload gambar
+   langsung ke storage Forgebase bucket publik covers. */
+const FORGEBASE_BASE="https://forgebase.sbmedia.my.id";
+const FORGEBASE_ANON_KEY="fba_c29ac682b722e590e8ebbce23ba7ff64e32405d452c7f3c8";
+const API_FUNCTION_URL=FORGEBASE_BASE+"/functions/v1/nara-novel/api";
+const STORAGE_UPLOAD_URL=FORGEBASE_BASE+"/storage/v1/nara-novel/buckets/covers/upload?overwrite=true";
+const STORAGE_PUBLIC_BASE=FORGEBASE_BASE+"/storage/v1/object/public/nara-novel";
 const PAGES=["beranda","jelajahi","peringkat","event","tulis","perpustakaan","akun"];
 let cmsSession=null; // {author_id, username, display_name}
 let allNovels=[], allAuthors=[], allBanners=[], allEvents=[];
 let editingNovelId=null, editingAuthorId=null, editingBannerId=null, editingEventId=null;
+let allCoinOrders=[];
 let managingNovelId=null, managingNovel=null, editingChapterId=null, bannerImageUrl="";
 
 function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
@@ -267,21 +290,39 @@ function openModal(id){document.getElementById(id).classList.remove('hidden')}
 function closeModal(id){document.getElementById(id).classList.add('hidden')}
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.add('hidden')}));
 
+function apiEnvelope(path,options){
+  let o=options||{};let body=null;
+  if(o.body!=null&&o.body!==""){try{body=typeof o.body==="string"?JSON.parse(o.body):o.body}catch(e){body=o.body}}
+  return fetch(API_FUNCTION_URL,{method:"POST",
+    headers:{"apikey":FORGEBASE_ANON_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify({__path:path,__method:(o.method||"GET").toUpperCase(),
+      __token:(cmsSession&&cmsSession.token)||null,__body:body})});
+}
 async function api(path,options){
-  let o=options||{};o.headers=Object.assign({},o.headers||{});
-  if(cmsSession&&cmsSession.token)o.headers["Authorization"]="Bearer "+cmsSession.token;
-  if(o.body&&typeof o.body==="string"&&!o.headers["Content-Type"])o.headers["Content-Type"]="application/json";
-  let r=await fetch(API_BASE+path,o);let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok)throw new Error((j&&j.error)||("Gagal memuat data ("+r.status+")"));
+  let r=await apiEnvelope(path,options);let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){let err=new Error((j&&j.error)||("Gagal memuat data ("+r.status+")"));err.data=j;err.status=r.status;throw err}
   return j;
 }
-async function apiUpload(file){
-  let fd=new FormData();fd.append("file",file);
-  let h={};if(cmsSession&&cmsSession.token)h["Authorization"]="Bearer "+cmsSession.token;
-  let r=await fetch(API_BASE+"/upload-cover",{method:"POST",headers:h,body:fd});
-  let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok||!j||!j.url)throw new Error((j&&j.error)||"Gagal mengunggah gambar.");
-  return j.url;
+function forgebaseFileName(file){
+  let ext="";let m=/\.([A-Za-z0-9]{1,10})$/.exec((file&&file.name)||"");
+  if(m)ext="."+m[1].toLowerCase();
+  else if(file&&file.type){let t={"image/jpeg":".jpg","image/png":".png","image/webp":".webp","image/gif":".gif","image/avif":".avif"}[file.type];if(t)ext=t}
+  let id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12));
+  return id+ext;
+}
+function apiUpload(file,onProgress){
+  return new Promise((resolve,reject)=>{
+    let name=forgebaseFileName(file);
+    let fd=new FormData();fd.append("file",file,name);
+    let x=new XMLHttpRequest();x.open("POST",STORAGE_UPLOAD_URL);
+    x.setRequestHeader("apikey",FORGEBASE_ANON_KEY);
+    x.upload.onprogress=e=>{if(onProgress)onProgress(e.lengthComputable?Math.round(e.loaded/e.total*100):-1)};
+    x.onload=()=>{let j=null;try{j=JSON.parse(x.responseText)}catch(e){}
+      if(x.status>=200&&x.status<300&&j&&(j.path||j.url))resolve(STORAGE_PUBLIC_BASE+"/covers/"+encodeURIComponent(j.path||name));
+      else reject(new Error((j&&j.error)||"Gagal mengunggah gambar."))};
+    x.onerror=()=>reject(new Error("Gagal mengunggah gambar."));
+    x.send(fd);
+  });
 }
 function previewFile(input,imgId){
   let f=input.files&&input.files[0];let img=document.getElementById(imgId);
@@ -325,7 +366,55 @@ async function cmsLogout(){try{await api("/auth/logout",{method:"POST"})}catch(e
 
 function showTab(tab){
   document.querySelectorAll('#cmsTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  ["dashboard","novel","penulis","banner","event"].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',t!==tab));
+  ["dashboard","novel","penulis","banner","event","koin"].forEach(t=>document.getElementById('tab-'+t).classList.toggle('hidden',t!==tab));
+  if(tab==="koin")loadCoinOrdersAdmin();
+}
+
+/* ---------- Order Koin (admin) ---------- */
+function coinOrderStatusLabel(st){
+  return {pending:'menunggu verifikasi',waiting:'menunggu verifikasi',unpaid:'menunggu verifikasi',
+    paid:'lunas',completed:'lunas',cancelled:'dibatalkan',expired:'kedaluwarsa'}[st]||st||'';
+}
+async function loadCoinOrdersAdmin(){
+  let tb=document.getElementById('coinOrderRows');
+  tb.innerHTML='<tr><td colspan="9" class="hint">Memuat...</td></tr>';
+  try{
+    let r=await api("/api/admin/coins/orders");
+    allCoinOrders=Array.isArray(r)?r:((r&&r.orders)||[]);
+    renderCoinOrderRows();
+  }catch(e){
+    tb.innerHTML='<tr><td colspan="9" class="err">'+escHtml(e.message)+'</td></tr>';
+  }
+}
+function renderCoinOrderRows(){
+  let tb=document.getElementById('coinOrderRows');
+  if(!allCoinOrders.length){tb.innerHTML='<tr><td colspan="9" class="hint">Belum ada order koin.</td></tr>';return}
+  tb.innerHTML=allCoinOrders.map(o=>{
+    let coins=o.package_coins!=null?o.package_coins:(o.coins||0);
+    let amount=o.amount_rp!=null?o.amount_rp:(o.amount||0);
+    let buyer=o.username?('@'+o.username):(o.display_name||o.author_name||o.author_id||'-');
+    let paid=['paid','completed','lunas'].indexOf(o.status)>=0;
+    let aksi=paid?'<span class="hint">Lunas</span>'
+      :'<button class="btn btn-p btn-sm" data-id="'+escHtml(o.id)+'" onclick="payCoinOrder(this.dataset.id,this)">Lunasi</button>';
+    return '<tr><td>'+escHtml(o.id)+'</td><td>'+escHtml(buyer)+'</td>'
+      +'<td>'+Number(coins).toLocaleString('id-ID')+' koin</td>'
+      +'<td>Rp'+Number(amount).toLocaleString('id-ID')+'</td>'
+      +'<td><b>'+escHtml(o.note||'')+'</b></td><td>'+escHtml(o.method||'-')+'</td>'
+      +'<td>'+escHtml(coinOrderStatusLabel(o.status))+'</td>'
+      +'<td>'+escHtml(String(o.created_at||'').slice(0,10))+'</td><td>'+aksi+'</td></tr>';
+  }).join('');
+}
+async function payCoinOrder(id,btn){
+  if(!confirm("Tandai order "+id+" sebagai lunas? Koin akan masuk ke akun pembeli."))return;
+  if(btn){btn.disabled=true;btn.textContent="⏳ Melunasi..."}
+  try{
+    await api("/api/admin/coins/orders/"+encodeURIComponent(id)+"/pay",{method:"POST"});
+    toast("Order "+id+" dilunasi — koin masuk ke akun pembeli.");
+    await loadCoinOrdersAdmin();
+  }catch(e){
+    toast("Gagal melunasi: "+e.message);
+    if(btn){btn.disabled=false;btn.textContent="Lunasi"}
+  }
 }
 
 /* ---------- Dashboard ---------- */
@@ -384,7 +473,7 @@ async function saveNovelEdit(){
   let btn=document.getElementById('saveNovelBtn');btn.textContent="⏳ Menyimpan...";btn.disabled=true;
   try{
     let coverUrl=null, f=document.getElementById('eCover').files[0];
-    if(f){btn.textContent="⏳ Mengunggah sampul...";coverUrl=await apiUpload(f)}
+    if(f){btn.textContent="⏳ Mengunggah sampul...";coverUrl=await apiUpload(f,p=>{btn.textContent="⏳ Mengunggah sampul... "+(p<0?"":p+"%")})}
     let body={title:document.getElementById('eJudul').value.trim(),genres:document.getElementById('eGenre').value, novel_status:document.getElementById('eStatus').value, synopsis:document.getElementById('eSinopsis').value.trim()};
     if(coverUrl)body.cover_url=coverUrl;
     await api("/admin/novels/"+editingNovelId,{method:"PATCH",body:adminBody(body)});
@@ -561,7 +650,7 @@ async function saveBanner(){
   let btn=document.getElementById('saveBannerBtn');btn.textContent="⏳ Menyimpan...";btn.disabled=true;
   try{
     let imageUrl=bannerImageUrl;
-    if(f){btn.textContent="⏳ Mengunggah gambar...";imageUrl=await apiUpload(f)}
+    if(f){btn.textContent="⏳ Mengunggah gambar...";imageUrl=await apiUpload(f,p=>{btn.textContent="⏳ Mengunggah gambar... "+(p<0?"":p+"%")})}
     let body={badge:document.getElementById('bBadge').value.trim(),title:title,subtitle:document.getElementById('bSubtitle').value.trim(),image_url:imageUrl,btn1_text:document.getElementById('bBtn1Text').value.trim(),btn1_target:document.getElementById('bBtn1Target').value,btn2_text:document.getElementById('bBtn2Text').value.trim(),btn2_target:document.getElementById('bBtn2Target').value,sort_order:parseInt(document.getElementById('bOrder').value||"0",10),is_active:document.getElementById('bActive').checked};
     if(editingBannerId){await api("/admin/banners/"+editingBannerId,{method:"PATCH",body:adminBody(body)})}
     else{await api("/admin/banners",{method:"POST",body:adminBody(body)})}

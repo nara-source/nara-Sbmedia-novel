@@ -327,7 +327,7 @@ body.chat-open .ticker{display:none}
 body.chat-open .top-sub{display:none}/* baris info penerbit disembunyikan saat chat: ruang untuk pesan */
 @media(min-width:721px){.chat-layout{min-height:480px}}
 
-/* Bingkai avatar VIP v2 (aset di Supabase Storage, bukan SVG/CSS).
+/* Bingkai avatar VIP v2 (aset di storage Forgebase, bukan SVG/CSS).
    Ukuran/posisi .avatar-frame di-set inline per level oleh JS
    (vipFrameGeom di app.js) — JANGAN pakai satu inset/ukuran untuk semua.
    JANGAN pasang overflow:hidden di .avatar-frame-wrap — mahkota, sayap,

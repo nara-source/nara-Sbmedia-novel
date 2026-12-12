@@ -33,8 +33,9 @@ from datetime import date
 ROOT = os.path.dirname(os.path.abspath(__file__))
 NS = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 BASE_URL = "https://novel.sbmedia.my.id"
-API = ("https://omjfsrkzhmmfwxhrpvww.supabase.co"
-       "/functions/v1/api/api/novels?limit=100")
+API_FUNCTION_URL = "https://forgebase.sbmedia.my.id/functions/v1/nara-novel/api"
+# Kunci anon publik proyek Forgebase nara-novel (aman di frontend).
+FORGEBASE_ANON_KEY = "fba_c29ac682b722e590e8ebbce23ba7ff64e32405d452c7f3c8"
 CACHE_FILE = os.path.join(ROOT, "novel-meta-cache.json")
 
 CANON_RE = re.compile(
@@ -65,14 +66,20 @@ TWDESC_RE = re.compile(
 
 
 def fetch_page(offset, limit):
-    """Satu halaman novel. Pakai curl (urllib sering IncompleteRead
-    pada respons besar dari Edge Function)."""
-    url = API.replace("limit=100", "limit=%d" % limit) + "&offset=%d" % offset
+    """Satu halaman novel lewat envelope Edge Function Forgebase:
+    POST {__path,__method,__token,__body} + header apikey anon.
+    Pakai curl (urllib sering IncompleteRead pada respons besar)."""
+    path = "/api/novels?limit=%d&offset=%d" % (limit, offset)
+    payload = json.dumps({"__path": path, "__method": "GET",
+                          "__token": None, "__body": None})
     last_err = None
     for _ in range(3):
         try:
             out = subprocess.run(
-                ["curl", "-sS", "--max-time", "60", url],
+                ["curl", "-sS", "--max-time", "60", "-X", "POST",
+                 "-H", "apikey: " + FORGEBASE_ANON_KEY,
+                 "-H", "Content-Type: application/json",
+                 "--data", payload, API_FUNCTION_URL],
                 capture_output=True, timeout=70, check=True,
             )
             return json.loads(out.stdout.decode("utf-8"))
@@ -81,7 +88,10 @@ def fetch_page(offset, limit):
     # Fallback terakhir: urllib.
     try:
         req = urllib.request.Request(
-            url, headers={"Accept": "application/json"})
+            API_FUNCTION_URL, data=payload.encode("utf-8"),
+            headers={"Accept": "application/json",
+                     "Content-Type": "application/json",
+                     "apikey": FORGEBASE_ANON_KEY})
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.load(r)
     except Exception as e:
@@ -139,6 +149,12 @@ def meta_for_novel(n):
         desc = "Baca %s oleh %s di Nara Novel — gratis tanpa koin." % (
             title, n.get("author") or "SB_Media")
     cover = str(n.get("cover_url") or "")
+    # Sampul lama di storage proyek lama -> URL publik Forgebase,
+    # nama file sama (bucket covers proyek nara-novel).
+    cover = re.sub(
+        r"^https://[^/]+\.supabase\.co/storage/v1/object/public/covers/",
+        "https://forgebase.sbmedia.my.id/storage/v1/object/public/"
+        "nara-novel/covers/", cover)
     if not re.match(r"^https?://[^\s\"'<>]+$", cover):
         cover = None
     return {
