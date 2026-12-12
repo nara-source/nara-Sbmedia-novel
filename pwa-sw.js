@@ -1,8 +1,8 @@
 /* Nara Novel — PWA service worker (pwa-sw.js)
    Tanpa kode iklan. Yang di-cache HANYA shell statis;
-   API Supabase / data novel TIDAK PERNAH di-cache.
+   API Forgebase / data novel TIDAK PERNAH di-cache.
    Shell + navigasi selalu network dulu, cache hanya saat offline. */
-const CACHE = 'nara-novel-v9';
+const CACHE = 'nara-novel-v10';
 const SHELL = [
   '/',
  '/style.css',
@@ -36,7 +36,7 @@ self.addEventListener('fetch', function (event) {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Jangan sentuh API / Supabase / pihak ketiga: langsung network.
+  // Jangan sentuh API / Forgebase / pihak ketiga: langsung network.
   if (url.origin !== self.location.origin) return;
   if (url.pathname.indexOf('/functions/') === 0 || url.pathname.indexOf('/rest/') === 0) return;
   // Shell + navigasi: network dulu (no-store — jangan sampai cache
