@@ -18,18 +18,13 @@ function updateThemeIcon(){let b=document.getElementById('themeBtn');if(b)b.inne
 let novels=[];
 let novelsLoaded=false,novelsLoadError="";
 const API_BASE="https://omjfsrkzhmmfwxhrpvww.supabase.co/functions/v1/api";
-/* ===== Iklan (Google AdSense) — video + banner =====
-   Cara mengaktifkan: isi ADSENSE_PUB_ID dengan Publisher ID dari
-   akun AdSense (ca-pub-...), lalu buat 3 unit iklan di dashboard
-   AdSense dan isi ID-nya di ADSENSE_SLOTS. Selama kosong, semua
-   slot TIDAK dirender — situs tampil persis seperti biasa, tanpa
-   kotak kosong. Iklan video muncul lewat unit in-article (tengah
-   bab) dan auto (beranda/detail). Auto ads diatur dari dashboard. */
-const ADSENSE_PUB_ID='ca-pub-9984667858483330';
-const ADSENSE_SLOTS={home:'5544910959',reader:'6704794433',detail:'6170054921'};
-let _adsScriptLoaded=false;
-function adsInit(){if(!ADSENSE_PUB_ID||_adsScriptLoaded)return;_adsScriptLoaded=true;let s=document.createElement('script');s.async=true;s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+ADSENSE_PUB_ID;s.crossOrigin='anonymous';document.head.appendChild(s)}
-function adUnit(name){let slot=ADSENSE_SLOTS[name];if(!ADSENSE_PUB_ID||!slot)return '';adsInit();setTimeout(function(){try{(window.adsbygoogle=window.adsbygoogle||[]).push({})}catch(e){}},0);if(name==='reader')return '<div class="ad-slot"><span class="ad-label">Iklan</span><ins class="adsbygoogle" style="display:block;text-align:center" data-ad-layout="in-article" data-ad-format="fluid" data-ad-client="'+ADSENSE_PUB_ID+'" data-ad-slot="'+slot+'"></ins></div>';return '<div class="ad-slot"><span class="ad-label">Iklan</span><ins class="adsbygoogle" style="display:block" data-ad-client="'+ADSENSE_PUB_ID+'" data-ad-slot="'+slot+'" data-ad-format="auto" data-full-width-responsive="true"></ins></div>'}
+
+/* Event hadiah penulis papan atas sudah dihapus atas perintah pemilik.
+   Data lama di backend/CMS tidak lagi ditampilkan di frontend. */
+function isPrizeEventText(t){return /pemilihan penulis terbaik|hadiah jutaan|juara\s*1\s*rp/i.test(String(t||''))}
+function isPrizeEvent(e){return !!e&&isPrizeEventText((e.title||'')+' '+(e.body||''))}
+function isPrizeBanner(b){return !!b&&isPrizeEventText((b.badge||'')+' '+(b.title||'')+' '+(b.subtitle||''))}
+
 let userNovels=[];
 let myApplications=[];let novelWordsCache={};let contractsReady=true;
 /* ===== Koin, diamond, misi harian & referral (v=20261201n) =====
@@ -67,7 +62,7 @@ let currentGenreFilter="";
 let currentNovel=null,currentChapter=0;
 let draftBagian=JSON.parse(localStorage.getItem("nara_draft_bagian")||"[]");
 let draftDetail=JSON.parse(localStorage.getItem("nara_draft_detail")||"null");
-let bannerIdx=0,bannerTimer=null,bannerCount=5;
+let bannerIdx=0,bannerTimer=null,bannerCount=4;
 let banner2List=[],banner2Idx=0,banner2Timer=null;
 let siteSettings={};
 /* Penempatan banner halaman: kunci = placement di site_banners,
@@ -196,9 +191,64 @@ async function loadCoinBalance(){if(!currentAuthorId){coinBalance=null;diamondBa
 async function loadCoinPage(){let g=document.getElementById('coinGuest'),m=document.getElementById('coinMain');if(!currentUser){if(g)g.classList.remove('hidden');if(m)m.classList.add('hidden');return}if(g)g.classList.add('hidden');if(m)m.classList.remove('hidden');await loadCoinBalance();let big=document.getElementById('coinBalanceBig');if(big)big.textContent=coinBalance==null?"0":coinBalance;let dbig=document.getElementById('diamondBalanceBig');if(dbig)dbig.textContent=diamondBalance==null?"0":diamondBalance;try{let rows=await apiRequest("/api/coins/history");renderCoinHistory(rows)}catch(e){let box=document.getElementById('coinHistoryList');if(box)box.innerHTML='<p style="color:var(--muted)">Riwayat belum bisa dimuat — coba lagi sebentar lagi.</p>'}}
 function coinSourceLabel(s){return {mission_checkin:"Check-in harian",mission_read:"Misi baca 10 menit",referral_reward:"Hadiah undang teman",topup:"Top-up",purchase:"Buka bab"}[s]||s}
 function renderCoinHistory(rows){let box=document.getElementById('coinHistoryList');if(!box)return;if(!rows||!rows.length){box.innerHTML='<p style="color:var(--muted)">Belum ada riwayat. Selesaikan misi harian untuk dapat diamond gratis pertama.</p>';return}box.innerHTML=rows.map(r=>{let cur=r.currency==="diamond"?"diamond":"koin";return '<div class="ledger-row"><div><b>'+(r.amount>0?"+":"")+r.amount+' '+cur+'</b><div style="font-size:12px;color:var(--muted)">'+escHtml(coinSourceLabel(r.source))+'</div></div><span style="font-size:12px;color:var(--muted)">'+escHtml((r.created_at||"").slice(0,10))+'</span></div>'}).join('')}
-/* Top-up BELUM BISA: pembayaran belum tersedia. Tombol beli
-   TIDAK BOLEH pura-pura checkout — selalu jawab jujur. */
-function topupSoon(amount){toast("Top-up Rp"+Number(amount).toLocaleString("id-ID")+" belum tersedia saat ini. Diamond gratis tetap bisa didapat dari Misi Harian.")}
+
+/* ===== Pembelian koin manual (tanpa payment gateway) =====
+   Harga dibayar PERSIS sesuai paket — TIDAK ditambah digit kode unik
+   (nominal berubah terkesan penipuan). Pembeda order adalah
+   keterangan/berita transfer yang otomatis berisi ID unik akun
+   pembeli yang sudah ada: "KOIN @username".
+   ISI nomor tujuan asli di PAYMENT_DESTINATIONS di bawah ini.
+   Selama kosong, UI jujur menampilkan tujuan belum diisi admin —
+   JANGAN mengarang nomor. */
+const PAYMENT_DESTINATIONS={QRIS:"",GoPay:"",DANA:"",OVO:"",ShopeePay:""};
+const PAYMENT_ADMIN_EMAIL="sakurabeatmedia@gmail.com";
+function myUniqueId(){return currentUsername?('@'+currentUsername):(currentAuthorId?String(currentAuthorId):'')}
+function coinOrderNote(){let id=myUniqueId();return id?('KOIN '+id):''}
+function loadCoinOrders(){try{let a=JSON.parse(localStorage.getItem('nara_coin_orders')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function saveCoinOrders(a){try{localStorage.setItem('nara_coin_orders',JSON.stringify(a.slice(0,50)))}catch(e){}}
+function copyText(t,label){
+  function done(){toast((label||'Teks')+' disalin: '+t)}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(()=>fallbackCopy(t,done));}
+  else fallbackCopy(t,done);
+}
+function fallbackCopy(t,done){
+  let ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');done();}catch(e){toast('Salin manual: '+t)}
+  ta.remove();
+}
+function buyCoins(coins,amount){
+  if(!currentUser||!currentAuthorId){openModal('loginModal');toast('Masuk dulu untuk membeli koin — keterangan pembayaran memakai ID unik akunmu.');return;}
+  let note=coinOrderNote();
+  let order={id:'ORD-'+Date.now().toString(36).toUpperCase(),coins:coins,amount:amount,note:note,username:currentUsername||'',status:'menunggu verifikasi',created_at:new Date().toISOString()};
+  let orders=loadCoinOrders();orders.unshift(order);saveCoinOrders(orders);
+  renderCoinOrders();
+  let panel=document.getElementById('coinOrderPanel');if(!panel)return;
+  let dests=Object.keys(PAYMENT_DESTINATIONS).filter(k=>PAYMENT_DESTINATIONS[k]);
+  let destHtml=dests.length
+    ? dests.map(k=>'<li><b>'+escHtml(k)+':</b> '+escHtml(PAYMENT_DESTINATIONS[k])+' <button class="btn btn-ghost" onclick="copyText(\''+escJsStr(PAYMENT_DESTINATIONS[k])+'\',\'Nomor '+escJsStr(k)+'\')">Salin nomor</button></li>').join('')
+    : '<li><b>Tujuan pembayaran belum diisi admin.</b> Hubungi admin di <b>'+PAYMENT_ADMIN_EMAIL+'</b> untuk nomor QRIS/e-wallet tujuan sebelum membayar.</li>';
+  let mailBody=encodeURIComponent('Halo admin, saya sudah membayar order koin.\nPaket: '+coins+' koin\nJumlah: Rp'+Number(amount).toLocaleString('id-ID')+'\nKeterangan transfer: '+note+'\nID unik saya: '+myUniqueId()+'\nNomor order: '+order.id);
+  panel.innerHTML='<h3 style="margin-top:0">Order '+escHtml(order.id)+' — '+coins.toLocaleString('id-ID')+' koin</h3>'
+    +'<p>Jumlah yang dibayar: <b style="font-size:20px">Rp'+Number(amount).toLocaleString('id-ID')+'</b> <button class="btn btn-ghost" onclick="copyText(\''+amount+'\',\'Jumlah\')">Salin jumlah</button></p>'
+    +'<p>Jumlah harus <b>persis</b> seperti itu, tidak ditambah digit apa pun.</p>'
+    +'<p>Keterangan / berita transfer (wajib ditulis persis):<br><b style="font-size:20px">'+escHtml(note)+'</b> <button class="btn btn-p" onclick="copyText(\''+escJsStr(note)+'\',\'Keterangan\')">Salin keterangan</button></p>'
+    +'<p style="color:var(--muted)">Keterangan itu berisi ID unik akunmu ('+escHtml(myUniqueId())+') supaya admin bisa mencocokkan mutasi dengan ordermu.</p>'
+    +'<ul style="line-height:2">'+destHtml+'</ul>'
+    +'<p style="line-height:1.8">Sesudah bayar: konfirmasi ke admin lewat email <b>'+PAYMENT_ADMIN_EMAIL+'</b> dengan menyebut keterangan <b>'+escHtml(note)+'</b>. Koin masuk ke akunmu setelah admin mencocokkan mutasi.</p>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-p" href="mailto:'+PAYMENT_ADMIN_EMAIL+'?subject='+encodeURIComponent('Konfirmasi pembayaran koin '+note)+'&body='+mailBody+'">Konfirmasi via Email</a>'
+    +'<button class="btn btn-ghost" onclick="document.getElementById(\'coinOrderPanel\').classList.add(\'hidden\')">Tutup</button></div>';
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function renderCoinOrders(){
+  let box=document.getElementById('coinOrderList');if(!box)return;
+  let orders=loadCoinOrders();
+  if(!orders.length){box.innerHTML='<p style="color:var(--muted)">Belum ada order koin.</p>';return;}
+  box.innerHTML=orders.map(o=>'<div class="ledger-row"><div><b>'+Number(o.coins).toLocaleString('id-ID')+' koin — Rp'+Number(o.amount).toLocaleString('id-ID')+'</b><div style="font-size:12px;color:var(--muted)">'+escHtml(o.id)+' • Keterangan: <b>'+escHtml(o.note)+'</b> • '+escHtml(o.status)+'</div></div><span style="font-size:12px;color:var(--muted)">'+escHtml(String(o.created_at||'').slice(0,10))+'</span></div>').join('')
+    +'<p style="font-size:12px;color:var(--muted)">Riwayat order ini tersimpan di perangkat ini. Koin masuk setelah admin mencocokkan mutasi dengan keterangan transfermu.</p>';
+}
+
 
 /* ===== Misi Harian (hadiah DIAMOND sejak v=20261201n) =====
    Check-in = siklus 7 hari: hari 1,2,4,5,6 = 1 diamond; hari 3
@@ -304,7 +354,7 @@ let writerSnapshot={title:'',text:''};
 function openWriter(){document.getElementById('writerNovelTitle').textContent=managingNovel?('Bab — '+managingNovel.title):'Tulis Bab';writerSnapshot={title:document.getElementById('chJudul').value,text:document.getElementById('chIsi').value};closeModal('chaptersModal');document.body.style.overflow='hidden';openModal('writerModal');setTimeout(()=>{let t=document.getElementById('chJudul');(t.value?document.getElementById('chIsi'):t).focus()},50)}
 function closeWriter(){let t=document.getElementById('chJudul').value;let x=document.getElementById('chIsi').value;if((t!==writerSnapshot.title||x!==writerSnapshot.text)&&(t.trim()||x.trim())){if(!confirm('Batalkan menulis? Perubahan yang belum disimpan akan hilang.'))return}document.body.style.overflow='';closeModal('writerModal');if(managingNovel)openModal('chaptersModal')}
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&document.getElementById('writerModal').classList.contains('open')){e.preventDefault();saveChapter()}});
-document.addEventListener('keydown',e=>{if(!document.getElementById('readerModal').classList.contains('open')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;if(e.key==='ArrowLeft'){e.preventDefault();prevChapter()}else if(e.key==='ArrowRight'){e.preventDefault();nextChapter()}else if(e.key==='Escape'){closeRouteModal('readerModal')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){let open=[...document.querySelectorAll('.modal.open')].filter(m=>m.id!=='writerModal');let top=open[open.length-1];if(top){if(top.id==='readerModal')closeRouteModal('readerModal');else closeModal(top.id);}return;}if(!document.getElementById('readerModal').classList.contains('open')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;if(e.key==='ArrowLeft'){e.preventDefault();prevChapter()}else if(e.key==='ArrowRight'){e.preventDefault();nextChapter()}else if(e.key==='Escape'){closeRouteModal('readerModal')}});
 window.addEventListener('resize',()=>{if(readerSettings.size==null)applyReaderSettings()});
 async function saveChapter(){if(!managingNovelId||!currentAuthorId){toast('Masuk dulu.');return}let title=document.getElementById('chJudul').value.trim();let text=document.getElementById('chIsi').value;let w=text.trim()?text.trim().split(/\s+/).length:0;if(!title){toast('Judul bab wajib diisi.');return}if(w<1000){toast('Bab minimal 1.000 kata — saat ini baru '+w+' kata.');return}let btn=document.getElementById('saveChBtn');if(saveChapter._busy)return;saveChapter._busy=true;btn.disabled=true;btn.innerHTML=SPIN+' Menyimpan...';try{if(editingChapterId){await apiRequest('/api/chapters/'+encodeURIComponent(editingChapterId),{method:'PATCH',body:JSON.stringify({author_id:currentAuthorId,title:title,content:text})});toast('Bab berhasil diperbarui')}else{await apiRequest('/api/chapters',{method:'POST',body:JSON.stringify({novel_id:managingNovelId,author_id:currentAuthorId,title:title,content:text})});toast('Bab baru berhasil diterbitkan')}await fetchParts(managingNovel);renderChapterList();writerSnapshot={title:title,text:text};closeWriter();await fetchNovels()}catch(e){toast('Gagal menyimpan bab: '+e.message)}finally{saveChapter._busy=false;btn.disabled=false;btn.textContent=editingChapterId?'Simpan Perubahan':'Simpan Bab'}}
 async function deleteChapter(id,btn){let p=(managingNovel.parts||[]).find(x=>x.id===id);if(!p)return;if(!confirm('Hapus bab "'+p.title+'" dari novel ini? Tindakan ini tidak bisa dibatalkan.'))return;if(!busyTake('del-ch-'+id))return;let old=setBtnBusy(btn,'Menghapus…');try{await apiRequest('/api/chapters/'+encodeURIComponent(id)+'?author_id='+encodeURIComponent(currentAuthorId),{method:'DELETE'});toast('Bab dihapus.');await fetchParts(managingNovel);renderChapterList();await fetchNovels()}catch(e){restoreBtn(btn,old);toast('Gagal menghapus bab: '+e.message)}finally{busyDrop('del-ch-'+id)}}
@@ -527,7 +577,7 @@ async function reportContent(type,id){if(!currentUser||!currentAuthorId){openMod
 /* ===== Ulasan (rating bintang) ===== */
 function starRow(n,interactive){let s="";for(let i=1;i<=5;i++){s+='<button type="button" style="background:none;border:0;font-size:22px;cursor:'+(interactive?'pointer':'default')+';color:'+(i<=n?'#f59e0b':'#d1d5db')+'" '+(interactive?'onclick="setReviewStars('+i+')"':"")+'>★</button>'}return s}
 function setReviewStars(n){reviewStars=n;let box=document.getElementById("reviewStars");if(box)box.innerHTML=starRow(n,true)}
-async function renderReviews(novelId){let box=document.getElementById("reviewBox");if(!box)return;let n=currentNovel;let avg=n?n.rating||0:0;let cnt=n?n.review_count||0:0;let list=[];try{list=await apiRequest("/api/novels/"+encodeURIComponent(novelId)+"/reviews")}catch(e){}let mine=list.find(r=>r.author_id&&r.author_id===currentAuthorId);box.innerHTML='<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><div style="font-size:28px;font-weight:900">'+(avg?avg.toFixed(1):"—")+'</div><div>'+starRow(Math.round(avg),false)+'<div style="font-size:13px;color:var(--muted)">'+cnt+' ulasan</div></div></div>'+(currentUser?'<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px"><div id="reviewStars">'+starRow(reviewStars,true)+'</div><textarea id="reviewText" placeholder="Tulis ulasanmu..." style="width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);margin:8px 0" rows="3">'+escHtml(mine?mine.comment:"")+'</textarea><button class="btn btn-p" id="reviewSubmitBtn" onclick="submitReview()">'+(mine?"Perbarui Ulasan":"Kirim Ulasan")+'</button></div>':'<p style="color:var(--muted);font-size:13px">Masuk dulu untuk memberi ulasan.</p>')+(list.length?list.map(r=>'<div style="padding:10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px"><b>'+escHtml(r.name)+'</b> '+starRow(r.rating,false)+' <span style="color:var(--muted);font-size:12px">'+escHtml(r.date)+'</span><div style="margin-top:4px;line-height:1.5">'+escHtml(r.comment)+'</div></div>').join(""):'<p style="color:var(--muted)">Belum ada ulasan.</p>')}
+async function renderReviews(novelId){let box=document.getElementById("reviewBox");if(!box)return;let n=currentNovel;let avg=n?n.rating||0:0;let cnt=n?n.review_count||0:0;let list=[];try{list=await apiRequest("/api/novels/"+encodeURIComponent(novelId)+"/reviews");if(!Array.isArray(list))list=[]}catch(e){list=[]}let mine=list.find(r=>r.author_id&&r.author_id===currentAuthorId);box.innerHTML='<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><div style="font-size:28px;font-weight:900">'+(avg?avg.toFixed(1):"—")+'</div><div>'+starRow(Math.round(avg),false)+'<div style="font-size:13px;color:var(--muted)">'+cnt+' ulasan</div></div></div>'+(currentUser?'<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px"><div id="reviewStars">'+starRow(reviewStars,true)+'</div><textarea id="reviewText" placeholder="Tulis ulasanmu..." style="width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);margin:8px 0" rows="3">'+escHtml(mine?mine.comment:"")+'</textarea><button class="btn btn-p" id="reviewSubmitBtn" onclick="submitReview()">'+(mine?"Perbarui Ulasan":"Kirim Ulasan")+'</button></div>':'<p style="color:var(--muted);font-size:13px">Masuk dulu untuk memberi ulasan.</p>')+(list.length?list.map(r=>'<div style="padding:10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px"><b>'+escHtml(r.name)+'</b> '+starRow(r.rating,false)+' <span style="color:var(--muted);font-size:12px">'+escHtml(r.date)+'</span><div style="margin-top:4px;line-height:1.5">'+escHtml(r.comment)+'</div></div>').join(""):'<p style="color:var(--muted)">Belum ada ulasan.</p>')}
 async function submitReview(){if(!currentUser||!currentAuthorId){openModal("loginModal");return}if(!reviewStars){toast("Pilih dulu bintangnya (1–5).");return}let t=(document.getElementById("reviewText").value||"").trim();if(!t){toast("Tulis dulu ulasannya.");return}if(submitReview._busy)return;submitReview._busy=true;let btn=document.getElementById("reviewSubmitBtn");let old=setBtnBusy(btn,'Mengirim…');try{await apiRequest("/api/reviews",{method:"POST",body:JSON.stringify({novel_id:currentNovel.id,rating:reviewStars,comment:t})});toast("Ulasan terkirim");reviewStars=0;await fetchNovels();openDetail(currentNovel.id)}catch(e){restoreBtn(btn,old);toast("Gagal mengirim ulasan: "+e.message)}finally{submitReview._busy=false}}
 /* ===== Novel mirip ===== */
 async function renderSimilar(novelId){let box=document.getElementById("similarBox");if(!box)return;try{let list=await apiRequest("/api/novels/"+encodeURIComponent(novelId)+"/similar");if(!list||!list.length){box.innerHTML="";return}box.innerHTML='<h3>Novel Mirip</h3><div class="grid">'+list.map(mapNovel).map(cardHTML).join("")+'</div>'}catch(e){box.innerHTML=""}}
@@ -539,7 +589,7 @@ function showMatureGate(n){let m=document.getElementById("matureModal");if(!m){t
 function confirmMature(){let m=document.getElementById("matureModal");let id=m?m.dataset.novelId:"";if(!id)return;matureOk[id]=true;try{localStorage.setItem("nara_mature_ok",JSON.stringify(matureOk))}catch(e){}closeModal("matureModal");openDetail(id)}
 function cancelMature(){closeModal("matureModal")}
 function allNovels(){return novels}function toast(m){let t=document.getElementById('toast');let ic=document.getElementById('toastIcon');if(ic)ic.innerHTML=m.indexOf('Gagal')===0?IC.warn:IC.checkCircle;document.getElementById('toastText').textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4000)}
-function go(p){if(publishNovel._busy){toast("Masih menerbitkan — tunggu sampai selesai.");return}document.querySelectorAll('main > section').forEach(s=>s.classList.add('hidden'));document.getElementById('page-'+p).classList.remove('hidden');document.querySelectorAll('#mainNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));window.scrollTo({top:0,behavior:'smooth'});renderAll();if(p==='akun'&&currentAuthorId)loadMyContracts();if(p==='koin')loadCoinPage();if(p==='misi')loadMissions();if(p==='undang')loadReferral();if(p==='royalti'){if(currentAuthorId)loadMyContracts();loadEarnings();}if(p==='karya')renderMyNovels();if(p==='tulis'){updateTulisGate();let fp=document.getElementById('fPenulis');if(fp&&currentUser&&!fp.value)fp.value=currentUser}if(p==='perpustakaan')showLib('bookmark',document.querySelector('#page-perpustakaan .chip'));if(p==='chat'){document.body.classList.add('chat-open');startChat()}else{document.body.classList.remove('chat-open');stopChat()}if(!_fromRoute)pushRoute('/'+p)}
+function go(p){if(publishNovel._busy){toast("Masih menerbitkan — tunggu sampai selesai.");return}document.querySelectorAll('main > section').forEach(s=>s.classList.add('hidden'));let _pg=document.getElementById('page-'+p);if(!_pg){p='beranda';_pg=document.getElementById('page-beranda');}if(_pg)_pg.classList.remove('hidden');document.querySelectorAll('#mainNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));window.scrollTo({top:0,behavior:'smooth'});renderAll();if(p==='akun'&&currentAuthorId)loadMyContracts();if(p==='koin'){loadCoinPage();renderCoinOrders();}if(p==='misi')loadMissions();if(p==='undang')loadReferral();if(p==='royalti'){if(currentAuthorId)loadMyContracts();loadEarnings();}if(p==='karya')renderMyNovels();if(p==='tulis'){updateTulisGate();let fp=document.getElementById('fPenulis');if(fp&&currentUser&&!fp.value)fp.value=currentUser}if(p==='perpustakaan')showLib('bookmark',document.querySelector('#page-perpustakaan .chip'));if(p==='chat'){document.body.classList.add('chat-open');startChat()}else{document.body.classList.remove('chat-open');stopChat()}if(!_fromRoute)pushRoute('/'+p)}
 /* ===== Routing: tiap halaman punya URL sendiri + tombol kembali HP ===== */
 const ROUTE_PAGES=['beranda','jelajahi','peringkat','event','tulis','perpustakaan','akun','faq','laporkan','penulis','koin','misi','undang','royalti','riwayat','bookmark','lanjutkan','karya','chat'];
 let _fromRoute=false;
@@ -687,122 +737,38 @@ function updateGenrePreview(){let v=document.getElementById('fGenre').value.spli
 document.getElementById('fGenre')?.addEventListener('input',updateGenrePreview);
 function authorLink(n){if(n.author_username)return '<a class="author-link" href="/penulis/'+escHtml(n.author_username)+'" onclick="event.stopPropagation();openAuthor(\''+escHtml(n.author_username)+'\');return false;">'+escHtml(n.author)+'</a>';return escHtml(n.author)}
 function cardHTML(n){let g=(n.genres||[]).slice(0,2).map(x=>'<span class="tag">'+escHtml(x)+"</span>").join("")+((n.genres||[]).length>2?'<span class="tag">+'+((n.genres||[]).length-2)+"</span>":"");let extra="";if(n.pub_status==="draft")extra='<span class="status" style="bottom:34px;background:#6b7280">Draf</span>';else if(n.publish_at&&new Date(n.publish_at).getTime()>Date.now())extra='<span class="status" style="bottom:34px;background:#d97706">Terjadwal '+escHtml(n.publish_at.slice(0,10))+'</span>';else if(n.is_mature)extra='<span class="status" style="bottom:34px;background:#7c3aed">18+</span>';return '<div class="card" onclick="openDetail(\''+n.id+'\')"><div class="cover">'+coverHTML(n,"card")+'<span class="status '+(n.status==="Tamat"?"tamat":"")+'">'+escHtml(n.status)+'</span>'+extra+'</div><div class="card-body"><h3>'+escHtml(n.title)+'</h3>'+(n.is_premium===true?'<span class="tag premium-badge">🪙 Premium</span>':"")+'<div class="author">oleh '+authorLink(n)+'</div><div class="tags">'+g+'</div><div class="meta"><span>'+(n.rating?IC.star+' '+n.rating+' • ':'')+IC.eye+" "+(n.views>=1000?(n.views/1000).toFixed(1)+"rb":n.views)+"</span><span>"+n.chapters+" Bab</span></div></div></div>"}
-/* ===== Ticker info beranda =====
-   Isi yang JUJUR saja:
-   (a) info program royalti — program ini AKAN DATANG, belum ada satu pun
-       penerima/kontrak/pembayaran. Jangan pernah menampilkan nama penerima
-       royalti atau jumlah hadiah di sini.
-   (b) penulis terpopuler dari DATA NYATA (agregasi views per penulis dari
-       API /api/novels yang sudah dimuat; tanpa endpoint baru). Peringkat
-       memakai total dibaca — sama seperti "Trending Minggu Ini".
-   Bila API gagal / belum termuat, hanya bagian (a) yang tampil. */
-/* ===== Ticker beranda =====
-   Isi ticker HARUS jujur: info program royalti (akan datang, belum ada
-   penerima), pengumuman dari data event live, jumlah novel dari data
-   live, dan penulis terpopuler dari data baca nyata. Syarat pengajuan
-   kontrak royalti (dari pemilik, aturan PER NOVEL): minimal SATU novel
-   sudah dibaca 1.000+ kali; tiap novel dinilai sendiri; novel di bawah
-   1.000 pembaca tetap gratis, belum bisa dikunci koin. Syarat pengajuan,
-   bukan jaminan diterima. JANGAN
-   menambahkan nama penerima royalti/hadiah, jumlah hadiah, atau
-   tanggal karangan. */
+
+/* Ticker beranda = event/program yang SEDANG BERLANGSUNG saja.
+   Sumber: event aktif dari API (selain event hadiah lama yang sudah
+   dihapus) + program yang memang berjalan di situs (misi harian,
+   royalti penulis, kontrak). Setiap item bisa diklik ke halamannya.
+   DILARANG mengarang event/tanggal/hadiah. */
 let _tickerHTML='';
-let _tickerEvents=null; /* null = belum dimuat, [] = tidak ada event live */
+let _tickerEvents=null;
 let _tickerEventsLoading=false;
 function loadTickerEvents(){
   if(_tickerEvents!==null||_tickerEventsLoading)return;
   _tickerEventsLoading=true;
   fetch(API_BASE+"/events").then(r=>{if(!r.ok)throw new Error('events '+r.status);return r.json()}).then(list=>{_tickerEvents=Array.isArray(list)?list:[];renderTicker()}).catch(()=>{_tickerEvents=[];renderTicker()}).finally(()=>{_tickerEventsLoading=false});
 }
-/* Aturan isi ticker: hanya info jujur — pengumuman dari data event live,
-   rencana sistem royalti (akan datang), jumlah novel dari data live, dan
-   penulis terpopuler dari data baca nyata. DILARANG: nama penerima,
-   jumlah hadiah karangan, tanggal karangan, klaim siapa pun sudah
-   menang/dikontrak/dibayar. Semua variasi kalimat ditampilkan bergiliran
-   di track supaya pembaca tidak bosan melihat kalimat yang itu-itu saja. */
 function renderTicker(){
   let track=document.getElementById('tickerTrack');if(!track)return;
   loadTickerEvents();
-  /* --- (a) Pengumuman event baru: dari data live bila ada, kalau tidak kalimat generik --- */
-  let evs=(_tickerEvents&&_tickerEvents.length)?_tickerEvents.filter(e=>e.is_active!==false):[];
-  let ev=evs[0]||null, ev2=evs[1]||null;
-  /* Periode diambil dari teks body event live (mis. "Periode 1-31 Desember") — bukan karangan. */
   function evPeriode(e){if(!e||!e.body)return '';let m=String(e.body).match(/Periode\s*:?\s*[^.\n]{1,60}/i);return m?m[0].replace(/\s+$/,''):''}
-  let info=[];
-  if(ev&&ev.title){
-    let per=evPeriode(ev);
-    info.push('Event baru dibuka: '+ev.title+' — cek halaman Event untuk cara ikutnya.');
-    info.push('Ikut '+ev.title+' yuk! Terbitkan novelmu dan raih hadiahnya. Syarat lengkap di halaman Event.');
-    info.push(ev.title+' sedang berjalan'+(per?' — '+per:'')+'. Jangan sampai ketinggalan, terbitkan novelmu sekarang.');
-    if(ev2&&ev2.title)info.push('Ada juga '+ev2.title+' — semua event bisa kamu ikuti dari halaman Event.');
-  } else {
-    info.push('Event menulis baru segera dibuka — pantau terus halaman Event.');
-    info.push('Event baru lagi disiapkan. Sambil menunggu, terbitkan novelmu dulu!');
-    info.push('Ada event baru sebentar lagi — siapkan ceritamu dari sekarang.');
-  }
-  /* --- (b) Pengumuman pergantian event lama jadi sistem royalti --- */
-  info.push('Kabar baik! Event berhadiah akan berubah menjadi sistem royalti — penulis terpilih dikontrak SB_Media dan dibayar dari pembaca.');
-  info.push('Mulai nanti bukan cuma hadiah sekali menang: penulis terpilih dapat kontrak royalti dan penghasilan berkelanjutan.');
-  info.push('Event lama segera berganti jadi pembagian royalti — tulis yang serius, kontrak hanya untuk penulis terpilih.');
-  info.push('Royalti untuk penulis terpilih. Tidak semua novel dikunci koin — yang bagus tetap bisa dibaca gratis.');
-  /* --- (b2) Syarat pengajuan kontrak royalti (dari pemilik, koreksi
-         2026-12-01 — MENGGANTIKAN "beberapa novel" yang salah): aturan
-         PER NOVEL — minimal SATU novel sudah dibaca 1.000+ kali; tiap
-         novel dinilai sendiri (10 novel = 10.000 pembaca bila semuanya
-         mau masuk sistem koin); novel di bawah 1.000 pembaca TETAP
-         gratis, belum bisa dikunci koin. Ini syarat PENGAJUAN, bukan
-         jaminan diterima — kontrak tetap hanya untuk penulis terpilih.
-         Angka 1.000 adalah syarat dari pemilik, bukan dari data live. --- */
-  info.push('Satu novelmu dibaca 1.000+ kali? Novel itu bisa masuk sistem koin dan kamu bisa ajukan kontrak royalti.');
-  info.push('Tiap novel dinilai sendiri: tembus 1.000 pembaca, novel itu naik ke sistem koin. Punya 10 novel? Kejar 10.000 pembaca.');
-  info.push('Novel di bawah 1.000 pembaca tetap gratis — belum bisa dikunci koin. Kejar dulu seribunya.');
-  info.push('Syarat ajukan kontrak royalti: minimal satu novelmu sudah dibaca 1.000+ kali. Pengajuan bukan jaminan, kontrak hanya untuk penulis terpilih.');
-  /* --- (b3) Contoh konkret pemilik (2026-12-01): 10 novel, 3 sudah
-         capai target → 3 itu bisa diajukan kontrak, 7 sisanya tetap
-         FREE sampai capai target. Bahkan penulis yang SUDAH dikontrak
-         pun tidak semua novelnya pakai koin — novel yang belum capai
-         target tetap gratis (sistem seperti Fizzo). --- */
-  info.push('Contoh gampangnya: punya 10 novel dan 3 sudah tembus 1.000 pembaca? 3 novel itu bisa diajukan kontrak — 7 sisanya tetap gratis sampai tembus target.');
-  info.push('Sudah dikontrak pun tidak semua novel pakai koin: novel yang belum 1.000 pembaca tetap gratis sampai tembus target.');
-  /* --- (c) Info program royalti --- */
-  info.push('Tidak semua novel dikunci koin — penulis terpilih berkesempatan dikontrak SB_Media.');
-  info.push('Tulis rutin dan raih pembaca — penulis terpopuler tampil di ticker ini.');
-  info.push('Royalti bukan untuk semua orang — hanya penulis terpilih yang dikontrak. Buktikan lewat tulisanmu.');
-  /* --- (c) Pemenang event diumumkan di sini (janji, bukan klaim) --- */
-  info.push('Pemenang event akan diumumkan di sini — pantau terus ticker ini.');
-  /* --- (c) Gratis tanpa koin (angka dari data live) --- */
-  let total=novelsTotal||(novelsLoaded?allNovels().length:0);
-  if(total>0){
-    let n=total.toLocaleString('id-ID');
-    info.push('Baca gratis — '+n+' novel, tidak semua berbayar.');
-    info.push('Baca sepuasnya: '+n+' novel menantimu, tidak semua berbayar.');
-  } else {
-    info.push('Ratusan novel bisa dibaca gratis.');
-    info.push('Baca sepuasnya — tidak semua novel berbayar.');
-  }
-  info.push('Banyak novel gratis dibaca, tanpa koin.');
-  /* --- (c) Ajakan menulis --- */
-  info.push('Punya cerita? Terbitkan novel pertamamu gratis.');
-  info.push('Ceritamu layak dibaca orang — terbitkan gratis di Nara Novel.');
-  info.push('Jangan simpan ceritamu sendiri — tulis dan terbitkan sekarang, gratis.');
-  let items=info.map(t=>'<span class="ticker-item"><b>•</b> '+escHtml(t)+'</span>');
-  if(novelsLoaded&&allNovels().length){
-    let by={};
-    allNovels().forEach(n=>{let k=n.author_id||('n:'+n.author);if(!by[k])by[k]={name:n.author,username:n.author_username||null,views:0};by[k].views+=(+n.views||0)});
-    let top=Object.values(by).sort((a,b)=>b.views-a.views).slice(0,5);
-    if(top.length){
-      let list=top.map((a,i)=>{
-        let nm=a.username?'<a href="/penulis/'+escHtml(a.username)+'" onclick="event.stopPropagation();openAuthor(\''+escJsStr(a.username)+'\');return false;">'+escHtml(a.name)+'</a>':escHtml(a.name);
-        return (i+1)+'. '+nm+' ('+a.views.toLocaleString('id-ID')+' dibaca)';
-      }).join(' &nbsp;•&nbsp; ');
-      items.push('<span class="ticker-item"><b>★ Penulis Terpopuler Minggu Ini:</b> '+list+'</span>');
-    }
-  }
-  let group='<span class="ticker-group">'+items.join('<span class="ticker-sep">•</span>')+'</span>';
-  let html=group+'<span class="ticker-group" aria-hidden="true">'+items.join('<span class="ticker-sep">•</span>')+'</span>';
-  if(html===_tickerHTML)return; /* jangan restart animasi bila isi tidak berubah */
+  let items=[];
+  let evs=(_tickerEvents||[]).filter(e=>e&&e.is_active!==false&&e.title&&!isPrizeEvent(e));
+  evs.forEach(e=>{
+    let per=evPeriode(e);
+    items.push({text:'Event sedang berlangsung: '+e.title+(per?' — '+per:'')+'. Klik untuk detailnya.',page:'event'});
+  });
+  items.push({text:'Misi Harian sedang berjalan: check-in dan baca 10 menit untuk dapat diamond gratis.',page:'misi'});
+  items.push({text:'Program royalti penulis sedang berjalan: bagi hasil 70% untuk penulis, novel 1.000+ pembaca bisa diajukan kontrak.',page:'royalti'});
+  items.push({text:'Undang teman sedang berjalan: teman top-up pertama minimal Rp25.000, kamu dapat hingga 100 koin.',page:'undang'});
+  let htmlItems=items.map(it=>'<span class="ticker-item"><b>•</b> <a href="/'+it.page+'" onclick="event.preventDefault();go(\''+it.page+'\')">'+escHtml(it.text)+'</a></span>');
+  let group='<span class="ticker-group">'+htmlItems.join('<span class="ticker-sep">•</span>')+'</span>';
+  let html=group+'<span class="ticker-group" aria-hidden="true">'+htmlItems.join('<span class="ticker-sep">•</span>')+'</span>';
+  if(html===_tickerHTML)return;
   _tickerHTML=html;track.innerHTML=html;
-  /* Kecepatan ticker proporsional lebar konten: ~40 px/detik, minimal 120 detik per putaran — supaya sempat dibaca di HP (tanpa hover). */
   var _tg=track.querySelector('.ticker-group');
   if(_tg){var _w=_tg.getBoundingClientRect().width;if(_w>0){track.style.animationDuration=Math.max(_w/40,120)+'s';}}
 }
@@ -822,13 +788,13 @@ async function renderFooterStats(){
     el.textContent=total.toLocaleString('id-ID')+' novel • '+authors.size.toLocaleString('id-ID')+' penulis';
   }catch(e){el.style.display='none';}
 }
-function renderAll(){renderFooterStats();renderGenreChips();renderTicker();if(!novelsLoaded){if(novelsLoadError)showNovelsError();else showNovelSkeletons();updateLoginUI();renderRoyaltyProgress();if(currentUser){renderAccStats();renderMyNovels();renderDashboard()}return;}let q=(document.getElementById('filterSearch')?.value||'').toLowerCase();let fg=(document.getElementById('freeGenreSearch')?.value||'').toLowerCase();let st=document.getElementById('filterStatus')?.value||'';let sort=document.getElementById('filterSort')?.value||'populer';let list=[...allNovels()];let gf=currentGenreFilter.toLowerCase();let matchGenre=n=>(n.genres||[]).some(g=>String(g).toLowerCase()===gf);let trending=list.filter(n=>!gf||matchGenre(n)).sort((a,b)=>b.views-a.views);let _trCards=trending.slice(0,12).map(cardHTML);if(_trCards.length>6)_trCards.splice(6,0,adUnit('home'));document.getElementById('gridTrending').innerHTML=_trCards.join('');document.getElementById('gridNew').innerHTML=list.slice(0,6).map(cardHTML).join('');let exBase=searchResults!==null?searchResults:list;let ex=exBase.filter(n=>{let mq=!q||(n.title||'').toLowerCase().includes(q)||(n.author||'').toLowerCase().includes(q)||(n.genres||[]).join(' ').toLowerCase().includes(q);let mg=!gf||matchGenre(n);let mf=!fg||(n.genres||[]).join(' ').toLowerCase().includes(fg);let ms=!st||n.status===st;return mq&&mg&&mf&&ms});/* sort 'baru' = urutan API (terbaru dulu), jangan di-reverse */if(sort==='rating')ex.sort((a,b)=>b.rating-a.rating);if(sort==='populer')ex.sort((a,b)=>b.views-a.views);document.getElementById('gridExplore').innerHTML=ex.map(cardHTML).join('');document.getElementById('emptyExplore').classList.toggle('hidden',ex.length>0);renderLoadMore(q||fg||gf||st);let ranked=[...list].sort((a,b)=>b.views-a.views);document.getElementById('rankAll').innerHTML=ranked.map((n,i)=>'<div class="rank-item" onclick="openDetail(\''+n.id+'\')"><div class="rank-num">'+(i+1)+'</div>'+coverHTML(n,"rank")+'<div style="flex:1"><b>'+escHtml(n.title)+'</b><div style="font-size:12px;color:var(--muted)">'+escHtml(n.author)+' • '+escHtml((n.genres||[]).join(', '))+'</div><div style="font-size:12px">'+(n.rating?IC.star+' '+n.rating+' • ':'')+IC.eye+' '+n.views+'</div></div></div>').join('');document.getElementById('rankHome').innerHTML=ranked.slice(0,6).map((n,i)=>'<div class="rank-item" onclick="openDetail(\''+n.id+'\')"><div class="rank-num">'+(i+1)+'</div>'+coverHTML(n,"rank")+'<div style="flex:1"><b>'+escHtml(n.title)+'</b><div style="font-size:12px;color:var(--muted)">'+escHtml(n.author)+'</div><div style="font-size:12px">'+(n.rating?IC.star+' '+n.rating+' • ':'')+n.views+' views</div></div></div>').join('');updateLoginUI();renderRoyaltyProgress();if(currentUser){renderAccStats();renderMyNovels();renderDashboard();renderNotifList()}let now=new Date();let y=now.getFullYear();let qs=[new Date(y,2,31),new Date(y,5,30),new Date(y,8,30),new Date(y,11,31)];let nxt=qs.find(d=>d>now)||new Date(y+1,2,31);let cd=document.getElementById('countdown');if(cd)cd.textContent=Math.ceil((nxt-now)/86400000)+' hari'}
+function renderAll(){renderFooterStats();renderGenreChips();renderTicker();if(!novelsLoaded){if(novelsLoadError)showNovelsError();else showNovelSkeletons();updateLoginUI();renderRoyaltyProgress();if(currentUser){renderAccStats();renderMyNovels();renderDashboard()}return;}let q=(document.getElementById('filterSearch')?.value||'').toLowerCase();let fg=(document.getElementById('freeGenreSearch')?.value||'').toLowerCase();let st=document.getElementById('filterStatus')?.value||'';let sort=document.getElementById('filterSort')?.value||'populer';let list=[...allNovels()];let gf=currentGenreFilter.toLowerCase();let matchGenre=n=>(n.genres||[]).some(g=>String(g).toLowerCase()===gf);let trending=list.filter(n=>!gf||matchGenre(n)).sort((a,b)=>b.views-a.views);let _trCards=trending.slice(0,12).map(cardHTML);document.getElementById('gridTrending').innerHTML=_trCards.join('');document.getElementById('gridNew').innerHTML=list.slice(0,6).map(cardHTML).join('');let exBase=searchResults!==null?searchResults:list;let ex=exBase.filter(n=>{let mq=!q||(n.title||'').toLowerCase().includes(q)||(n.author||'').toLowerCase().includes(q)||(n.genres||[]).join(' ').toLowerCase().includes(q);let mg=!gf||matchGenre(n);let mf=!fg||(n.genres||[]).join(' ').toLowerCase().includes(fg);let ms=!st||n.status===st;return mq&&mg&&mf&&ms});/* sort 'baru' = urutan API (terbaru dulu), jangan di-reverse */if(sort==='rating')ex.sort((a,b)=>b.rating-a.rating);if(sort==='populer')ex.sort((a,b)=>b.views-a.views);document.getElementById('gridExplore').innerHTML=ex.map(cardHTML).join('');document.getElementById('emptyExplore').classList.toggle('hidden',ex.length>0);renderLoadMore(q||fg||gf||st);let ranked=[...list].sort((a,b)=>b.views-a.views);document.getElementById('rankAll').innerHTML=ranked.map((n,i)=>'<div class="rank-item" onclick="openDetail(\''+n.id+'\')"><div class="rank-num">'+(i+1)+'</div>'+coverHTML(n,"rank")+'<div style="flex:1"><b>'+escHtml(n.title)+'</b><div style="font-size:12px;color:var(--muted)">'+escHtml(n.author)+' • '+escHtml((n.genres||[]).join(', '))+'</div><div style="font-size:12px">'+(n.rating?IC.star+' '+n.rating+' • ':'')+IC.eye+' '+n.views+'</div></div></div>').join('');document.getElementById('rankHome').innerHTML=ranked.slice(0,6).map((n,i)=>'<div class="rank-item" onclick="openDetail(\''+n.id+'\')"><div class="rank-num">'+(i+1)+'</div>'+coverHTML(n,"rank")+'<div style="flex:1"><b>'+escHtml(n.title)+'</b><div style="font-size:12px;color:var(--muted)">'+escHtml(n.author)+'</div><div style="font-size:12px">'+(n.rating?IC.star+' '+n.rating+' • ':'')+n.views+' views</div></div></div>').join('');updateLoginUI();renderRoyaltyProgress();if(currentUser){renderAccStats();renderMyNovels();renderDashboard();renderNotifList()}let now=new Date();let y=now.getFullYear();let qs=[new Date(y,2,31),new Date(y,5,30),new Date(y,8,30),new Date(y,11,31)];let nxt=qs.find(d=>d>now)||new Date(y+1,2,31);let cd=document.getElementById('countdown');if(cd)cd.textContent=Math.ceil((nxt-now)/86400000)+' hari'}
 function renderLoadMore(filterActive){let html="";if(searchResults!==null){if(searchHasMore){html='<div style="text-align:center;margin:18px 0"><button class="btn btn-ghost" onclick="loadMoreNovels(this)">Muat lagi</button><p style="font-size:12px;color:var(--muted);margin:8px 0 0">Menampilkan '+searchResults.length+' dari '+searchTotal+' hasil untuk &ldquo;'+escHtml(searchQuery)+'&rdquo;</p></div>'}else{html='<p style="text-align:center;font-size:12px;color:var(--muted);margin:18px 0">Menampilkan '+searchResults.length+' dari '+searchTotal+' hasil untuk &ldquo;'+escHtml(searchQuery)+'&rdquo;.</p>'}}else if(novelsHasMore){html='<div style="text-align:center;margin:18px 0"><button class="btn btn-ghost" onclick="loadMoreNovels(this)">Muat lagi</button><p style="font-size:12px;color:var(--muted);margin:8px 0 0">Menampilkan '+novels.length+' dari '+novelsTotal+' novel'+(filterActive?' — filter genre hanya mencari di novel yang sudah dimuat':'')+'</p></div>'}else if(novelsTotal>0){html='<p style="text-align:center;font-size:12px;color:var(--muted);margin:18px 0">Menampilkan semua '+novelsTotal+' novel.</p>'}['loadMoreTrending','loadMoreExplore'].forEach(id=>{let el=document.getElementById(id);if(el)el.innerHTML=html})}
 function getProgress(id){try{let p=JSON.parse(localStorage.getItem("nara_progress")||"{}");let v=p?p[id]:null;if(typeof v==="number")return v;if(v&&typeof v.ci==="number")return v.ci;return null}catch(e){return null}}
 function getProgressChapterId(id){try{let p=JSON.parse(localStorage.getItem("nara_progress")||"{}");let v=p?p[id]:null;if(v&&typeof v==="object")return v.cid||null;return null}catch(e){return null}}
 function progressIndexFor(novel){let cid=getProgressChapterId(novel.id);if(cid&&(novel.parts||[]).length){let i=novel.parts.findIndex(p=>p.id===cid);if(i>=0)return i}return getProgress(novel.id)}
 function saveProgress(id,ci,chapterId){try{let p=JSON.parse(localStorage.getItem("nara_progress")||"{}");p[id]={ci:ci,cid:chapterId||null};localStorage.setItem("nara_progress",JSON.stringify(p))}catch(e){}if(currentAuthorId){apiRequest("/api/progress",{method:"POST",keepalive:true,body:JSON.stringify({novel_id:id,chapter_id:chapterId||null,chapter_index:ci})}).catch(()=>{})}}
-async function openDetail(id){let n=allNovels().find(x=>x.id===id)||(searchResults||[]).find(x=>x.id===id);if(!n){try{let j=await apiRequest('/api/novels/'+encodeURIComponent(id));if(j&&j.id){n=mapNovel(j);if(!allNovels().some(x=>x.id===n.id))novels.push(n);}}catch(e){}}if(!n)return;currentNovel=n;if(n.is_mature&&!matureOk[n.id]){showMatureGate(n);return}if(!_fromRoute)pushRoute('/novel/'+n.id);history.unshift({id:n.id,title:n.title,at:new Date().toLocaleString("id-ID")});history=history.slice(0,20);localStorage.setItem("nara_history",JSON.stringify(history));if(!n.parts){try{await fetchPartsMeta(n)}catch(e){try{await fetchParts(n)}catch(e2){}}}if(n.is_premium===true)await loadChapterLocks(n);let bm=bookmarks.includes(n.id);let lk=likes.includes(n.id);let parts=(n.parts&&n.parts.length?n.parts:[{title:"Prolog / Bab 1",text:n.content}]);let lr=progressIndexFor(n);let hasProg=lr!==null&&lr>=0&&lr<parts.length;let lastTitle=hasProg?parts[lr].title:"";document.getElementById("detailContent").innerHTML='<div style="display:flex;gap:16px;flex-wrap:wrap">'+coverHTML(n,"detail")+'<div style="flex:1;min-width:220px"><h2 style="margin:0">'+escHtml(n.title)+'</h2>'+(n.is_premium===true?'<span class="tag premium-badge">🪙 Premium</span>':"")+(n.is_mature?'<span class="tag">Konten dewasa (18+)</span>':"")+(n.pub_status==="draft"?'<span class="tag">Draf — hanya kamu yang bisa melihat</span>':"")+'<p style="color:var(--muted)">oleh <b>'+authorLink(n)+"</b> • "+escHtml(n.status)+'</p><div class="tags">'+(n.genres||[]).map(g=>'<span class="tag">'+escHtml(g)+"</span>").join("")+"</div><p>"+(n.rating?IC.star+" "+n.rating+" • ":"")+IC.eye+" "+n.views+" • "+n.chapters+' Bab • SB_Media</p><p style="line-height:1.6">'+escHtml(n.synopsis)+'</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p" onclick="openReader('+(hasProg?lr:0)+')">'+IC.bookOpen+' '+(hasProg?'Lanjutkan: '+escHtml(lastTitle):'Mulai Baca')+'</button><button class="btn '+(bm?"btn-pink":"btn-ghost")+'" onclick="toggleBookmark(\''+n.id+',this\').then(()=>openDetail(\''+n.id+'\'))">'+(bm?IC.star+" Tersimpan":IC.heart+" Bookmark")+'</button><button class="btn '+(lk?"btn-pink":"btn-ghost")+'" onclick="toggleLike(\''+n.id+',this\').then(()=>openDetail(\''+n.id+'\'))">'+IC.heartFill+' Suka</button><button class="btn btn-ghost" id="followBtn" onclick="toggleFollow()">Ikuti Penulis</button><button class="btn btn-ghost" onclick="reportContent(\'novel\',\''+n.id+'\')">Laporkan</button></div>'+(hasProg?'<p style="color:var(--muted);font-size:13px;margin:10px 0 0">Terakhir dibaca: Bab '+(lr+1)+' dari '+parts.length+'</p>':'')+'</div></div>'+adUnit('detail')+'<h3>Daftar Bagian ('+parts.length+')</h3>'+(n.is_premium===true?premiumSummaryHTML(n):"")+'<div id="detailChapterList"></div><div id="similarBox"></div><h3>Ulasan</h3><div id="reviewBox"></div><h3>Komentar</h3><div id="commentList"></div><div id="replyBar" style="display:none;margin-bottom:8px;font-size:13px;color:var(--muted)"></div><div style="display:flex;gap:8px"><input id="commentInput" placeholder="Tulis komentar... (butuh login)" style="flex:1;padding:10px;border-radius:999px;border:1px solid var(--line)"><button class="btn btn-p" id="commentSendBtn" onclick="addComment()">Kirim</button></div>';document.getElementById("detailChapterList").innerHTML=parts.map((p,i)=>{let wc=(typeof p.wc==="number")?p.wc:(p.text?p.text.trim().split(/\s+/).length:null);let read=lr!==null&&i<lr;let last=i===lr;let wcTxt=wc===null?'':wc+' kata';let marks=(last?' • Terakhir dibaca':'')+(read?' • Sudah dibaca':'');let lk=chapterLockedDisplay(n,i);let le=lk?lockEntry(n,i):null;let leAny=lockEntry(n,i);let opened=!lk&&n.is_premium===true&&leAny&&leAny.unlocked===true&&((typeof leAny.coin_price==="number"&&leAny.coin_price>0)||(typeof leAny.diamond_price==="number"&&leAny.diamond_price>0));let priceTxt=lk?(' • '+escHtml(lockPriceText(le)||'Terkunci')):(opened?' • Sudah dibuka':'');return '<div style="padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;cursor:pointer;display:flex;gap:10px;align-items:center;'+(last?'border-color:var(--purple);':'')+'" onclick="openReader('+i+')">'+(lk?IC.lock:(read?IC.checkCircle:(last?IC.bookOpen:IC.file)))+'<div style="flex:1;min-width:0"><b>'+(i+1)+'. '+escHtml(p.title)+'</b><div style="font-size:12px;color:var(--muted)">'+(wcTxt+marks+priceTxt)+'</div></div></div>'}).join("");openModal("detailModal");renderComments(n.id);renderReviews(n.id);renderSimilar(n.id);updateFollowBtn(n)}
+async function openDetail(id){let n=allNovels().find(x=>x.id===id)||(searchResults||[]).find(x=>x.id===id);if(!n){try{let j=await apiRequest('/api/novels/'+encodeURIComponent(id));if(j&&j.id){n=mapNovel(j);if(!allNovels().some(x=>x.id===n.id))novels.push(n);}}catch(e){}}if(!n)return;currentNovel=n;if(n.is_mature&&!matureOk[n.id]){showMatureGate(n);return}if(!_fromRoute)pushRoute('/novel/'+n.id);history.unshift({id:n.id,title:n.title,at:new Date().toLocaleString("id-ID")});history=history.slice(0,20);localStorage.setItem("nara_history",JSON.stringify(history));if(!n.parts){try{await fetchPartsMeta(n)}catch(e){try{await fetchParts(n)}catch(e2){}}}if(n.is_premium===true)await loadChapterLocks(n);let bm=bookmarks.includes(n.id);let lk=likes.includes(n.id);let parts=(n.parts&&n.parts.length?n.parts:[{title:"Prolog / Bab 1",text:n.content}]);let lr=progressIndexFor(n);let hasProg=lr!==null&&lr>=0&&lr<parts.length;let lastTitle=hasProg?parts[lr].title:"";document.getElementById("detailContent").innerHTML='<div style="display:flex;gap:16px;flex-wrap:wrap">'+coverHTML(n,"detail")+'<div style="flex:1;min-width:220px"><h2 style="margin:0">'+escHtml(n.title)+'</h2>'+(n.is_premium===true?'<span class="tag premium-badge">🪙 Premium</span>':"")+(n.is_mature?'<span class="tag">Konten dewasa (18+)</span>':"")+(n.pub_status==="draft"?'<span class="tag">Draf — hanya kamu yang bisa melihat</span>':"")+'<p style="color:var(--muted)">oleh <b>'+authorLink(n)+"</b> • "+escHtml(n.status)+'</p><div class="tags">'+(n.genres||[]).map(g=>'<span class="tag">'+escHtml(g)+"</span>").join("")+"</div><p>"+(n.rating?IC.star+" "+n.rating+" • ":"")+IC.eye+" "+n.views+" • "+n.chapters+' Bab • SB_Media</p><p style="line-height:1.6">'+escHtml(n.synopsis)+'</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p" onclick="openReader('+(hasProg?lr:0)+')">'+IC.bookOpen+' '+(hasProg?'Lanjutkan: '+escHtml(lastTitle):'Mulai Baca')+'</button><button class="btn '+(bm?"btn-pink":"btn-ghost")+'" onclick="toggleBookmark(\''+n.id+',this\').then(()=>openDetail(\''+n.id+'\'))">'+(bm?IC.star+" Tersimpan":IC.heart+" Bookmark")+'</button><button class="btn '+(lk?"btn-pink":"btn-ghost")+'" onclick="toggleLike(\''+n.id+',this\').then(()=>openDetail(\''+n.id+'\'))">'+IC.heartFill+' Suka</button><button class="btn btn-ghost" id="followBtn" onclick="toggleFollow()">Ikuti Penulis</button><button class="btn btn-ghost" onclick="reportContent(\'novel\',\''+n.id+'\')">Laporkan</button></div>'+(hasProg?'<p style="color:var(--muted);font-size:13px;margin:10px 0 0">Terakhir dibaca: Bab '+(lr+1)+' dari '+parts.length+'</p>':'')+'</div></div>'+'<h3>Daftar Bagian ('+parts.length+')</h3>'+(n.is_premium===true?premiumSummaryHTML(n):"")+'<div id="detailChapterList"></div><div id="similarBox"></div><h3>Ulasan</h3><div id="reviewBox"></div><h3>Komentar</h3><div id="commentList"></div><div id="replyBar" style="display:none;margin-bottom:8px;font-size:13px;color:var(--muted)"></div><div style="display:flex;gap:8px"><input id="commentInput" placeholder="Tulis komentar... (butuh login)" style="flex:1;padding:10px;border-radius:999px;border:1px solid var(--line)"><button class="btn btn-p" id="commentSendBtn" onclick="addComment()">Kirim</button></div>';document.getElementById("detailChapterList").innerHTML=parts.map((p,i)=>{let wc=(typeof p.wc==="number")?p.wc:(p.text?p.text.trim().split(/\s+/).length:null);let read=lr!==null&&i<lr;let last=i===lr;let wcTxt=wc===null?'':wc+' kata';let marks=(last?' • Terakhir dibaca':'')+(read?' • Sudah dibaca':'');let lk=chapterLockedDisplay(n,i);let le=lk?lockEntry(n,i):null;let leAny=lockEntry(n,i);let opened=!lk&&n.is_premium===true&&leAny&&leAny.unlocked===true&&((typeof leAny.coin_price==="number"&&leAny.coin_price>0)||(typeof leAny.diamond_price==="number"&&leAny.diamond_price>0));let priceTxt=lk?(' • '+escHtml(lockPriceText(le)||'Terkunci')):(opened?' • Sudah dibuka':'');return '<div style="padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;cursor:pointer;display:flex;gap:10px;align-items:center;'+(last?'border-color:var(--purple);':'')+'" onclick="openReader('+i+')">'+(lk?IC.lock:(read?IC.checkCircle:(last?IC.bookOpen:IC.file)))+'<div style="flex:1;min-width:0"><b>'+(i+1)+'. '+escHtml(p.title)+'</b><div style="font-size:12px;color:var(--muted)">'+(wcTxt+marks+priceTxt)+'</div></div></div>'}).join("");openModal("detailModal");renderComments(n.id);renderReviews(n.id);renderSimilar(n.id);updateFollowBtn(n)}
 /* ===== Pengaturan reader (tersimpan di perangkat) =====
    Desktop (≥1024px): font dasar 19.5px, kolom 780px, sidebar Daftar Isi.
    HP: font dasar 17.5px, lebar penuh, Daftar Isi jadi drawer.
@@ -849,8 +815,8 @@ function applyReaderSettings(){
   let box=m.querySelector('.modal-box');if(!box)return;
   let size=readerSettings.size||readerBaseSize();
   box.style.setProperty('--rf-size',size+'px');
-  box.style.setProperty('--rf-lh',{rapat:1.6,normal:1.9,lega:2.2}[readerSettings.lh]||1.9);
-  box.style.setProperty('--rf-width',readerSettings.width==='lebar'?'1020px':'780px');
+  box.style.setProperty('--rf-lh',{rapat:1.65,normal:1.85,lega:2.1}[readerSettings.lh]||1.85);
+  box.style.setProperty('--rf-width',readerSettings.width==='lebar'?'1080px':'860px');
   // Kelas tema/font dipasang di #readerModal (bukan .modal-box) karena
   // selector CSS-nya #readerModal.reader-sepia .modal-box dst. Dulu
   // dipasang di box sehingga tema Sepia/Gelap & font Sans TIDAK PERNAH jalan.
@@ -940,7 +906,7 @@ async function openReader(ci=0){
   }
   if(p.fromCache)offline=true;
   if(lastReadNovelId!==currentNovel.id){lastReadNovelId=currentNovel.id;apiRequest("/api/reads/"+encodeURIComponent(currentNovel.id),{method:"POST"}).then(()=>{currentNovel.views=(currentNovel.views||0)+1}).catch(()=>{})}
-  let _paras=(p.text||"").split(/\n\s*\n/).map(function(q){return '<p>'+escHtml(q).replace(/\n/g,"<br>")+'</p>'});if(_paras.length>3)_paras.splice(Math.floor(_paras.length/2),0,adUnit('reader'));document.getElementById("readerContent").innerHTML='<div class="reader-col">'+(offline?'<p style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:13px">Mode offline \u2014 bab ini ditampilkan dari simpanan di perangkatmu.</p>':"")+headHtml+'<div class="reader" id="readerText">'+_paras.join('')+'</div></div>';
+  let _paras=(p.text||"").split(/\n\s*\n/).map(function(q){return '<p>'+escHtml(q).replace(/\n/g,"<br>")+'</p>'});document.getElementById("readerContent").innerHTML='<div class="reader-col">'+(offline?'<p style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:13px">Mode offline \u2014 bab ini ditampilkan dari simpanan di perangkatmu.</p>':"")+headHtml+'<div class="reader" id="readerText">'+_paras.join('')+'</div></div>';
   if(currentNovel.is_premium===true)markChapterUnlocked(currentNovel,currentChapter);
   saveProgress(currentNovel.id,currentChapter,p&&p.id);
   updateReaderProgress(parts.length);
@@ -953,17 +919,16 @@ async function toggleBookmark(id,btn){if(!currentUser||!currentAuthorId){openMod
 async function toggleLike(id,btn){if(!currentUser||!currentAuthorId){openModal("loginModal");return}if(!busyTake('lk-'+id))return;let old=setBtnBusy(btn,'…');try{let r=await apiRequest("/api/likes/toggle",{method:"POST",body:JSON.stringify({author_id:currentAuthorId,novel_id:id})});likes=r.liked?[...likes,id]:likes.filter(x=>x!==id);toast(r.liked?"Terima kasih":"Like dihapus.")}catch(e){restoreBtn(btn,old);toast("Gagal memperbarui like: "+e.message)}finally{busyDrop('lk-'+id)}}
 async function addComment(){if(!currentUser||!currentAuthorId){openModal("loginModal");toast("Masuk dulu untuk komentar.");return}let v=document.getElementById("commentInput").value.trim();if(!v)return;if(addComment._busy)return;addComment._busy=true;let btn=document.getElementById("commentSendBtn");let old=setBtnBusy(btn,'Mengirim…');try{await apiRequest("/api/comments",{method:"POST",body:JSON.stringify({author_id:currentAuthorId,novel_id:currentNovel.id,content:v,parent_id:replyTo||null})});document.getElementById("commentInput").value="";cancelReply();toast("Komentar terkirim");renderComments(currentNovel.id)}catch(e){toast("Gagal mengirim komentar: "+e.message)}finally{addComment._busy=false;restoreBtn(btn,old)}}
 /* HTML satu slide banner — dipakai carousel utama dan banner kedua. */
-function bannerSlideHTML(b){
-  return '<div class="slide">'+(safeImgUrl(b.image_url)?'<img src="'+safeImgUrl(b.image_url)+'" alt="">':'')+'<div class="slide-content">'+(b.badge?'<span class="badge">'+escHtml(b.badge)+'</span>':'')+'<h2>'+escHtml(b.title).replace(/\n/g,'<br>')+'</h2>'+(b.subtitle?'<p>'+escHtml(b.subtitle)+'</p>':'')+'<div class="slide-actions">'+(b.btn1_text?'<button class="btn btn-pink" onclick="go(\''+escHtml(escJsStr(b.btn1_target))+'\')">'+escHtml(b.btn1_text)+'</button>':'')+(b.btn2_text?'<button class="btn btn-ghost" onclick="go(\''+escHtml(escJsStr(b.btn2_target))+'\')">'+escHtml(b.btn2_text)+'</button>':'')+'</div></div></div>';
+function bannerSlideHTML(b){let _t=(b.btn1_target||'event');return '<div class="slide" onclick="go(\''+escJsStr(_t)+'\')" role="link">'+(safeImgUrl(b.image_url)?'<img src="'+safeImgUrl(b.image_url)+'" alt="">':'')+'<div class="slide-content">'+(b.badge?'<span class="badge">'+escHtml(b.badge)+'</span>':'')+'<h2>'+escHtml(b.title).replace(/\n/g,'<br>')+'</h2>'+(b.subtitle?'<p>'+escHtml(b.subtitle)+'</p>':'')+'<div class="slide-actions">'+(b.btn1_text?'<button class="btn btn-pink" onclick="event.stopPropagation();go(\''+escJsStr(b.btn1_target)+'\')">'+escHtml(b.btn1_text)+'</button>':'')+(b.btn2_text?'<button class="btn btn-ghost" onclick="event.stopPropagation();go(\''+escJsStr(b.btn2_target)+'\')">'+escHtml(b.btn2_text)+'</button>':'')+'</div></div></div>';
 }
 async function loadSiteBanners(){
   try{
     let r=await fetch(API_BASE+"/banners?placement=all",{cache:"no-store"});if(!r.ok)return;
     let all=await r.json();if(!Array.isArray(all))return;
-    let groups={};all.forEach(b=>{let pl=(b.placement||'home');(groups[pl]=groups[pl]||[]).push(b)});
+    let groups={};all.filter(b=>!isPrizeBanner(b)).forEach(b=>{let pl=(b.placement||'home');(groups[pl]=groups[pl]||[]).push(b)});
     let list=groups['home']||[];
     if(list.length){
-      let sakuraSlide='<div class="slide"><img src="/assets/decor/banner5-sakura-anime.webp"><div class="slide-content"><span class="badge"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none"><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(288 12 12)"/></svg> MEMBACA DI BAWAH SAKURA</span><h2>Membaca di Bawah<br>Sakura</h2><p>Cerita hangat menanti di bawah kelopak sakura.</p><div class="slide-actions"><button class="btn btn-pink" onclick="go(\'jelajahi\')">Jelajahi Novel</button><button class="btn btn-ghost" onclick="go(\'tulis\')">Tulis Cerita</button></div></div></div>';
+      let sakuraSlide='<div class="slide" onclick="go(\'jelajahi\')" role="link"><img src="/assets/decor/banner5-sakura-anime.webp"><div class="slide-content"><span class="badge"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none"><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(288 12 12)"/></svg> MEMBACA DI BAWAH SAKURA</span><h2>Membaca di Bawah<br>Sakura</h2><p>Cerita hangat menanti di bawah kelopak sakura.</p><div class="slide-actions"><button class="btn btn-pink" onclick="go(\'jelajahi\')">Jelajahi Novel</button><button class="btn btn-ghost" onclick="go(\'tulis\')">Tulis Cerita</button></div></div></div>';
       let track=document.getElementById('bannerTrack');
       if(track){track.innerHTML=list.map(bannerSlideHTML).join('')+sakuraSlide;bannerCount=list.length+1;bannerIdx=0;goBanner(0);startBanner();}
     }
@@ -999,8 +964,8 @@ function applyPageBanners(groups){
     let b=list[0];let img=safeImgUrl(b.image_url);if(!img)continue;
     let page=document.getElementById(PAGE_BANNER_TARGETS[placement]);if(!page)continue;
     let cur=page.querySelector('.page-head-banner');
-    if(cur){cur.src=img;cur.alt=String(b.title||'');}
-    else{let h=page.querySelector('h2');if(!h)continue;h.insertAdjacentHTML('afterend','<img class="page-head-banner" src="'+escHtml(img)+'" alt="'+escHtml(String(b.title||''))+'">');}
+    if(cur){cur.src=img;cur.alt=String(b.title||'');cur.title=String(b.title||'');cur.onclick=()=>go(b.btn1_target||'event');}
+    else{let h=page.querySelector('h2');if(!h)continue;h.insertAdjacentHTML('afterend','<img class="page-head-banner" src="'+escHtml(img)+'" alt="'+escHtml(String(b.title||''))+'" title="'+escHtml(String(b.title||''))+'" loading="lazy" decoding="async">');let _pb=page.querySelector('.page-head-banner');if(_pb)_pb.onclick=()=>go(b.btn1_target||'event');}
   }
 }
 /* Pengaturan situs dari CMS: latar (PC/ponsel) + teks yang bisa diubah. */
@@ -1048,15 +1013,18 @@ function applySiteBackground(st){
 async function loadSiteEvents(){
   try{
     let r=await fetch(API_BASE+"/events");if(!r.ok)return;
-    let list=await r.json();if(!Array.isArray(list)||!list.length)return;
+    let list=await r.json();if(!Array.isArray(list))return;
+    list=list.filter(e=>e&&e.title&&e.is_active!==false&&!isPrizeEvent(e));
     let page=document.getElementById('page-event');if(!page)return;
     let info=page.querySelector('.info');if(!info)return;
     let bodyHtml=e=>String(e.body||'').split(/\n\s*\n/).filter(p=>p.trim()).map(p=>'<p>'+escHtml(p.trim()).replace(/\n/g,'<br>')+'</p>').join('');
-    let metaHtml=e=>{let m=[];if(e.is_active===true)m.push('Aktif');['date','deadline','start_date','end_date'].forEach(k=>{if(e[k])m.push(String(e[k]))});return m.length?'<div class="event-meta">'+m.map(x=>'<span>'+escHtml(x)+'</span>').join('')+'</div>':''};
+    let metaHtml=e=>{let m=['Sedang berlangsung'];['date','deadline','start_date','end_date'].forEach(k=>{if(e[k])m.push(String(e[k]))});return '<div class="event-meta">'+m.map(x=>'<span>'+escHtml(x)+'</span>').join('')+'</div>'};
+    let actions='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-p" onclick="go(\'tulis\')">Ikut Menulis</button><button class="btn btn-ghost" onclick="go(\'royalti\')">Royalti Penulis</button><button class="btn btn-ghost" onclick="go(\'misi\')">Misi Harian</button></div>';
+    if(!list.length){info.innerHTML='<h3>Program yang Sedang Berlangsung</h3><p>Royalti penulis 70% dan misi harian berhadiah diamond sedang berjalan.</p>'+actions;let el0=document.getElementById('eventList');if(el0)el0.innerHTML='';return;}
     let main=list[0],rest=list.slice(1);
-    info.innerHTML='<h3>'+escHtml(main.title)+'</h3>'+metaHtml(main)+bodyHtml(main);
+    info.innerHTML='<h3>'+escHtml(main.title)+'</h3>'+metaHtml(main)+bodyHtml(main)+actions;
     let el=document.getElementById('eventList');
-    if(el)el.innerHTML=rest.map(e=>'<div class="event-card"><h3>'+escHtml(e.title)+'</h3>'+metaHtml(e)+bodyHtml(e)+'</div>').join('');
+    if(el)el.innerHTML=rest.map(e=>'<div class="event-card"><h3>'+escHtml(e.title)+'</h3>'+metaHtml(e)+bodyHtml(e)+actions+'</div>').join('');
   }catch(e){/* event bawaan tetap tampil */}
 }
 function showEventTerms(){openModal('eventTermsModal')}

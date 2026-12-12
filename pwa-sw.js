@@ -1,29 +1,8 @@
 /* Nara Novel — PWA service worker (pwa-sw.js)
-   Dipakai BERSAMA sw.js Monetag, bukan menggantikannya:
-   bagian Monetag di bawah ini sama persis dengan sw.js
-   (domain 5gvci.com, zoneId 12369618), supaya iklan tetap jalan.
-   Hanya satu service worker yang boleh menguasai scope "/",
-   jadi Monetag + PWA digabung di file ini.
-   Yang di-cache HANYA shell statis (ikon, manifest, halaman utama).
-   API Supabase / data novel TIDAK PERNAH di-cache — selalu network. */
-
-self.options = {
-  "domain": "5gvci.com",
-  "zoneId": 12369618
-};
-self.lary = "";
-try {
-  importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');
-} catch (e) { /* Monetag gagal dimuat (mis. offline): PWA tetap jalan */ }
-
-/* v8 (2026-12-01): SHELL JANGAN cache-first lagi. Terbukti di lapangan:
-   muat ulang di tab yang sama menyajikan shell basi (halaman lama
-   tanpa slot banner kedua / teks yang bisa diubah), sementara tab
-   baru tampil benar — jadi perubahan situs tidak bertahan setelah
-   reload. Mulai v8: shell + navigasi SELALU network dulu
-   (no-store, supaya tidak ada cache HTTP yang ikut basi), cache
-   hanya dipakai saat offline. */
-const CACHE = 'nara-novel-v8';
+   Tanpa kode iklan. Yang di-cache HANYA shell statis;
+   API Supabase / data novel TIDAK PERNAH di-cache.
+   Shell + navigasi selalu network dulu, cache hanya saat offline. */
+const CACHE = 'nara-novel-v9';
 const SHELL = [
   '/',
  '/style.css',
