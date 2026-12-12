@@ -2,7 +2,7 @@
    Tanpa kode iklan. Yang di-cache HANYA shell statis;
    API Forgebase / data novel TIDAK PERNAH di-cache.
    Shell + navigasi selalu network dulu, cache hanya saat offline. */
-const CACHE = 'nara-novel-v12';
+const CACHE = 'nara-novel-v13';
 const SHELL = [
   '/',
  '/style.css',
