@@ -125,11 +125,10 @@ const VIP_THRESHOLDS=[10000,25000,50000,100000,250000,500000,1000000,2500000,500
 function vipLevel(){let v=0;if(typeof _sess!=="undefined"&&_sess)v=parseInt(_sess.vip_level,10)||0;return (v>=0&&v<=10)?v:0}
 function vipNext(){return (_sess&&_sess.vip_next&&typeof _sess.vip_next.level==="number")?_sess.vip_next:null}
 function vipFrameLevel(){if(typeof _sess!=="undefined"&&_sess){let b=parseInt(_sess.avatar_border,10);if(!isNaN(b))return (b>=0&&b<=10)?b:0}let v=0;try{v=parseInt(localStorage.getItem("nara_vip_frame")||"0",10)||0}catch(e){}return (v>=1&&v<=10)?v:0}
-/* File vip-1..10.png TIDAK ada di salvage migrasi, jadi bingkai
-   dinonaktifkan (fallback tanpa bingkai, bukan link mati). Setelah
-   bucket avatar-borders diisi file vip-1.png..vip-10.png, ubah
-   VIP_FRAMES_AVAILABLE jadi true. */
-const VIP_FRAMES_AVAILABLE=false;
+/* Bingkai vip-1..10.png dibuat ulang 2026-12-13 (file asli hilang
+   bersama Supabase) dan terunggah ke bucket avatar-borders Forgebase,
+   geometri lubang sama dengan VIP_FRAME_GEOMETRY di atas. */
+const VIP_FRAMES_AVAILABLE=true;
 function vipFrameURL(level){return (VIP_FRAMES_AVAILABLE&&level>=1&&level<=10)?(STORAGE_PUBLIC_BASE+"/avatar-borders/vip-"+level+".png"):""}
 function applyAvatarFrame(wrap,level){if(!wrap)return;let old=wrap.querySelector(":scope > .avatar-frame");if(old)old.remove();let sh=wrap.querySelector(":scope > .frame-shine");if(sh)sh.remove();wrap.classList.remove("frame-glow","frame-glow-strong");if(level>=1&&level<=10&&vipFrameURL(level)){let img=document.createElement("img");img.className="avatar-frame";img.src=vipFrameURL(level);img.alt="Bingkai VIP "+level;let g=vipFrameGeom(level);if(g){img.style.width=g.width;img.style.height=g.height;img.style.left=g.left;img.style.top=g.top}wrap.appendChild(img);if(level>=4)wrap.classList.add(level>=10?"frame-glow-strong":"frame-glow");if(level>=7){let s=document.createElement("span");s.className="frame-shine "+(level>=10?"frame-shine-fast":"frame-shine-slow");wrap.appendChild(s)}}}
 function wrapAvatarFrame(av){let pa=av?av.closest(".profile-avatar"):null;if(!pa)return null;if(pa.parentElement&&pa.parentElement.classList.contains("avatar-frame-wrap"))return pa.parentElement;let w=document.createElement("div");w.className="avatar-frame-wrap";pa.parentNode.insertBefore(w,pa);w.appendChild(pa);return w}
