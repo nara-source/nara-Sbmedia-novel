@@ -177,12 +177,12 @@ tr:hover td{background:#faf8ff}
 
     <section id="tab-koin" class="hidden">
       <div class="card">
-        <div class="toolbar"><button class="btn btn-ghost btn-sm" onclick="loadCoinOrdersAdmin()">Muat Ulang</button></div>
+        <div class="toolbar"><input type="search" id="coinOrderSearch" placeholder="Cari ID Akun / keterangan mutasi..." oninput="renderCoinOrderRows()" style="flex:1;min-width:220px;padding:8px 12px;border:1px solid var(--line);border-radius:10px"><button class="btn btn-ghost btn-sm" onclick="loadCoinOrdersAdmin()">Muat Ulang</button></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Order</th><th>Pembeli</th><th>Paket</th><th>Jumlah</th><th>Keterangan</th><th>Metode</th><th>Status</th><th>Tanggal</th><th>Aksi</th></tr></thead>
           <tbody id="coinOrderRows"><tr><td colspan="9" class="hint">Memuat...</td></tr></tbody>
         </table></div>
-        <p class="hint" style="margin-top:10px">Cocokkan mutasi masuk (jumlah persis + keterangan KOIN @username) sebelum menekan Lunasi — koin langsung masuk ke akun pembeli.</p>
+        <p class="hint" style="margin-top:10px">Cocokkan mutasi masuk (jumlah persis + keterangan KOIN &lt;ID Akun&gt;) sebelum menekan Lunasi — koin langsung masuk ke akun pembeli. Cari ID Akun dari mutasi di kotak pencarian di atas.</p>
       </div>
     </section>
   </main>
@@ -389,14 +389,19 @@ async function loadCoinOrdersAdmin(){
 function renderCoinOrderRows(){
   let tb=document.getElementById('coinOrderRows');
   if(!allCoinOrders.length){tb.innerHTML='<tr><td colspan="9" class="hint">Belum ada order koin.</td></tr>';return}
-  tb.innerHTML=allCoinOrders.map(o=>{
+  let q=(document.getElementById('coinOrderSearch')||{}).value||'';
+  q=q.trim().toLowerCase().replace(/^koin\s+/,'');
+  let rows=q?allCoinOrders.filter(o=>String(o.author_id||o.account_id||'').toLowerCase().includes(q)||String(o.note||'').toLowerCase().includes(q)):allCoinOrders;
+  if(!rows.length){tb.innerHTML='<tr><td colspan="9" class="hint">Tidak ada order dengan ID Akun itu.</td></tr>';return}
+  tb.innerHTML=rows.map(o=>{
     let coins=o.package_coins!=null?o.package_coins:(o.coins||0);
     let amount=o.amount_rp!=null?o.amount_rp:(o.amount||0);
-    let buyer=o.username?('@'+o.username):(o.display_name||o.author_name||o.author_id||'-');
+    let accountId=o.author_id||o.account_id||'-';
+    let buyer='<b>ID Akun: '+escHtml(accountId)+'</b>'+((o.display_name||o.username)?'<br><span class="hint">'+escHtml(o.display_name||'')+(o.username?' @'+escHtml(o.username):'')+'</span>':'');
     let paid=['paid','completed','lunas'].indexOf(o.status)>=0;
     let aksi=paid?'<span class="hint">Lunas</span>'
       :'<button class="btn btn-p btn-sm" data-id="'+escHtml(o.id)+'" onclick="payCoinOrder(this.dataset.id,this)">Lunasi</button>';
-    return '<tr><td>'+escHtml(o.id)+'</td><td>'+escHtml(buyer)+'</td>'
+    return '<tr><td>'+escHtml(o.id)+'</td><td>'+buyer+'</td>'
       +'<td>'+Number(coins).toLocaleString('id-ID')+' koin</td>'
       +'<td>Rp'+Number(amount).toLocaleString('id-ID')+'</td>'
       +'<td><b>'+escHtml(o.note||'')+'</b></td><td>'+escHtml(o.method||'-')+'</td>'
