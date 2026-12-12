@@ -5,11 +5,7 @@ body{background:radial-gradient(720px 340px at 12% -40px,rgba(124,58,237,.08),rg
 body.dark{background:radial-gradient(720px 340px at 12% -40px,rgba(139,92,246,.14),rgba(139,92,246,0) 70%),radial-gradient(620px 300px at 88% -30px,rgba(236,72,153,.10),rgba(236,72,153,0) 70%),var(--bg)}
 body.dark{--bg:#17121f;--card:#241a33;--text:#f5f0ff;--muted:#b8a8cc;--line:#3a2a4d;color-scheme:dark}
 a{color:inherit;text-decoration:none}button{cursor:pointer;font-family:inherit;color:inherit}
-/* Header: background PEKAT + z-index di atas slot iklan in-page
-   (Monetag menyisipkan elemen iklan yang dulu menutupi header/
-   nav di HP). Vignette overlay tetap milik jaringan iklan dan
-   tidak bisa diatur dari sini — yang diperbaiki adalah header
-   tidak lagi tertutup elemen iklan biasa di halaman. */
+/* Header: background pekat, di atas konten halaman. */
 header{position:sticky;top:0;z-index:60;background:var(--bg);border-bottom:1px solid var(--line)}
 .topbar{max-width:1360px;margin:auto;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .logo{font-size:24px;font-weight:900}.logo span{color:var(--purple)}
@@ -404,11 +400,6 @@ body.chat-open .top-sub{display:none}/* baris info penerbit disembunyikan saat c
 .price-grid label{font-size:13px}
 .price-grid input{margin-top:4px}
 
-/* ===== Slot iklan AdSense (hanya tampil kalau Publisher ID terisi) ===== */
-.ad-slot{margin:18px auto;max-width:780px;grid-column:1/-1}
-.ad-slot:has(ins.adsbygoogle[data-ad-status="unfilled"]){display:none}
-ins.adsbygoogle[data-ad-status="unfilled"]{display:none!important}
-.ad-slot .ad-label{display:block;font-size:11px;color:var(--muted);text-align:center;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
 
 .page-head-banner{width:100%;height:200px;object-fit:cover;border-radius:22px;display:block;margin:14px 0 4px}
 
@@ -418,3 +409,32 @@ ins.adsbygoogle[data-ad-status="unfilled"]{display:none!important}
 .name-cover{display:inline-flex;align-items:center;justify-content:center;min-width:min(380px,94vw);min-height:120px;padding:28px clamp(40px,9vw,84px);box-sizing:border-box;text-align:center;font-size:clamp(24px,4.5vw,34px);line-height:1.15;background-size:100% 100%;background-repeat:no-repeat;background-position:center;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 4px rgba(0,0,0,.7);filter:drop-shadow(0 0 16px rgba(0,0,0,.3))}
 .name-cover-gold{color:#78350f;text-shadow:0 1px 2px rgba(255,255,255,.7)}
 .name-cover-darktext{color:#0c4a6e;text-shadow:0 1px 2px rgba(255,255,255,.7)}
+
+/* ===== Perbaikan 2026-12-13: banner klik, reader PC, dll ===== */
+.slide{cursor:pointer}
+.slide img{pointer-events:none}
+.page-head-banner{cursor:pointer}
+.ticker-item a{color:var(--text);font-weight:600}
+.ticker-item a:hover{color:var(--purple)}
+@media(min-width:1024px){
+  .reader-toc{width:248px}
+  .reader-col{padding:48px 40px 72px}
+  #readerNav{padding:12px 20px;border-top:1px solid var(--reader-line);background:var(--reader-bg);flex-shrink:0}
+  .banner{height:420px}
+  .slide-content{left:64px;max-width:620px}
+  .slide-content h2{font-size:42px}
+}
+#readerNav{padding:10px 14px;border-top:1px solid var(--reader-line);background:var(--reader-bg)}
+.reader-main{scroll-behavior:smooth;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.search{min-width:220px}
+@media(max-width:720px){.search{min-width:140px}.banner{height:300px}.slide-content{left:20px;right:20px}.slide-content h2{font-size:27px}}
+img{max-width:100%}
+:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+@media(max-width:1500px){.topbar{gap:10px}nav button{padding:9px 10px}.search{min-width:180px}}
+@media(max-width:720px){
+  #readerNav{flex-wrap:nowrap;gap:6px;padding:8px}
+  #readerNav .btn{flex:1;padding:10px 4px;font-size:12px;white-space:nowrap}
+  #readerNav .btn:first-child{display:none}
+  .reader-topbar{gap:6px;padding:8px 10px}
+  .reader-topbar .btn{padding:8px 12px;font-size:13px;white-space:nowrap}
+}

@@ -170,7 +170,7 @@ tr:hover td{background:#faf8ff}
       <div class="card">
         <div class="toolbar"><button class="btn btn-p btn-sm" onclick="openEventForm()">＋ Tambah Event</button><button class="btn btn-ghost btn-sm" onclick="loadEvents()">Muat Ulang</button></div>
         <div id="eventList"><p class="hint">Memuat...</p></div>
-        <p class="hint">Event urutan pertama yang aktif tampil lengkap sebagai Event Utama di halaman Event. Event lain hanya disebut judulnya di baris "Event lain:". Paragraf dipisah dengan baris kosong.</p>
+        <p class="hint">Event aktif tampil di halaman Event dan ticker beranda sebagai event yang sedang berlangsung. Paragraf dipisah dengan baris kosong.</p>
       </div>
     </section>
   </main>
@@ -209,9 +209,9 @@ tr:hover td{background:#faf8ff}
   <label>Gambar Banner *</label>
   <input type="file" id="bImageFile" accept="image/*" onchange="previewFile(this,'bImagePreview')">
   <img id="bImagePreview" class="cover-preview" style="display:none;max-width:100%">
-  <label>Lencana (badge)</label><input type="text" id="bBadge" placeholder="Contoh: ★ EVENT UTAMA • SETIAP 3 BULAN">
-  <label>Judul (baris baru = baris kedua) *</label><textarea id="bTitle" placeholder="Contoh: Pemilihan Penulis Terbaik&#10;Hadiah Jutaan Rupiah"></textarea>
-  <label>Subjudul</label><textarea id="bSubtitle" placeholder="Contoh: Juara 1 Rp 5.000.000 + Kontrak Penerbitan SB_Media."></textarea>
+  <label>Lencana (badge)</label><input type="text" id="bBadge" placeholder="Contoh: EVENT SEDANG BERLANGSUNG">
+  <label>Judul (baris baru = baris kedua) *</label><textarea id="bTitle" placeholder="Contoh: Festival Sakura&#10;Lomba Romance"></textarea>
+  <label>Subjudul</label><textarea id="bSubtitle" placeholder="Contoh: Tulis kisah cinta di bawah bunga sakura. Periode 1-31 Desember."></textarea>
   <label>Tombol 1 — Teks</label><input type="text" id="bBtn1Text" placeholder="Contoh: Ikut Event →">
   <label>Tombol 1 — Tujuan</label><select id="bBtn1Target"></select>
   <label>Tombol 2 — Teks</label><input type="text" id="bBtn2Text" placeholder="Contoh: Lihat Syarat">
@@ -227,8 +227,8 @@ tr:hover td{background:#faf8ff}
 <!-- Modal: Event -->
 <div class="modal hidden" id="eventModal"><div class="modal-box">
   <h2 id="eventModalTitle">🎪 Tambah Event</h2>
-  <label>Judul Event *</label><input type="text" id="evTitle" placeholder="Contoh: ★ Event Utama: Pemilihan Penulis Terbaik — Setiap 3 Bulan">
-  <label>Isi (paragraf dipisah baris kosong)</label><textarea id="evBody" class="big" placeholder="Periode: Jan-Mar, Apr-Jun, Jul-Sep, Okt-Des. Hadiah: Juara 1 Rp 5.000.000...&#10;&#10;Cara ikut: Buat akun ..."></textarea>
+  <label>Judul Event *</label><input type="text" id="evTitle" placeholder="Contoh: Festival Sakura (Romance)">
+  <label>Isi (paragraf dipisah baris kosong)</label><textarea id="evBody" class="big" placeholder="Contoh: Periode 1-31 Desember. Cara ikut: buat akun, terbitkan novel sesuai tema..."></textarea>
   <label>Urutan (angka kecil = tampil duluan)</label><input type="number" id="evOrder" value="0" min="0">
   <label class="check"><input type="checkbox" id="evActive" checked> Aktif (tampil di situs)</label>
   <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
@@ -590,7 +590,7 @@ async function loadEvents(){
     document.getElementById('eventList').innerHTML=allEvents.map((e,i)=>
       '<div class="card event-item" style="margin-bottom:12px"><h3>'+escHtml(e.title)+'</h3>'+
       '<p>'+escHtml((e.body||'').slice(0,220))+((e.body||'').length>220?'...':'')+'</p>'+
-      '<p>'+(e.is_active?'<span class="badge badge-on">Aktif</span>':'<span class="badge badge-off">Nonaktif</span>')+' <span class="hint">Urutan: '+e.sort_order+(i===0&&e.is_active?' • Event Utama':'')+'</span></p>'+
+      '<p>'+(e.is_active?'<span class="badge badge-on">Aktif</span>':'<span class="badge badge-off">Nonaktif</span>')+' <span class="hint">Urutan: '+e.sort_order+(i===0&&e.is_active?' • Tampil pertama':'')+'</span></p>'+
       '<div class="row-actions"><button class="btn btn-ghost btn-sm" onclick="openEventForm(\''+e.id+'\')">✏️ Edit</button>'+
       '<button class="btn btn-ghost btn-sm" onclick="toggleEvent(\''+e.id+'\','+(e.is_active?'false':'true')+')">'+(e.is_active?'⏸️ Nonaktifkan':'▶️ Aktifkan')+'</button>'+
       '<button class="btn btn-danger btn-sm" onclick="deleteEvent(\''+e.id+'\')">🗑️ Hapus</button></div></div>'
