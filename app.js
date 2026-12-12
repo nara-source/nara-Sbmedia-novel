@@ -825,7 +825,7 @@ function renderTicker(){
     items.push({text:'Sedang berlangsung: Misi Harian Berhadiah Diamond. Klik untuk detailnya.',page:'misi'});
     items.push({text:'Sedang berlangsung: Tulis Novelmu, Terbitkan Ceritamu. Klik untuk detailnya.',page:'tulis'});
     items.push({text:'Sedang berlangsung: Kontrak Penulis Nara Novel. Klik untuk detailnya.',page:'royalti'});
-    items.push({text:'Sedang berlangsung: Baca Bab Premium Pakai Koin. Klik untuk detailnya.',page:'koin'});
+    items.push({text:'Sedang berlangsung: Baca Bab Premium Koin atau Diamond. Klik untuk detailnya.',page:'koin'});
   }
   let htmlItems=items.map(it=>'<span class="ticker-item"><b>•</b> <a href="/'+it.page+'" onclick="event.preventDefault();go(\''+it.page+'\')">'+escHtml(it.text)+'</a></span>');
   let group='<span class="ticker-group">'+htmlItems.join('<span class="ticker-sep">•</span>')+'</span>';
@@ -1083,12 +1083,18 @@ async function loadSiteEvents(){
     let info=page.querySelector('.info');if(!info)return;
     let bodyHtml=e=>String(e.body||'').split(/\n\s*\n/).filter(p=>p.trim()).map(p=>'<p>'+escHtml(p.trim()).replace(/\n/g,'<br>')+'</p>').join('');
     let metaHtml=e=>{let m=['Sedang berlangsung'];['date','deadline','start_date','end_date'].forEach(k=>{if(e[k])m.push(String(e[k]))});return '<div class="event-meta">'+m.map(x=>'<span>'+escHtml(x)+'</span>').join('')+'</div>'};
-    let actions='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-p" onclick="go(\'tulis\')">Ikut Menulis</button><button class="btn btn-ghost" onclick="go(\'royalti\')">Royalti Penulis</button><button class="btn btn-ghost" onclick="go(\'misi\')">Misi Harian</button></div>';
-    if(!list.length){info.innerHTML='<h3>Program yang Sedang Berlangsung</h3><p>Royalti penulis 70% dan misi harian berhadiah diamond sedang berjalan.</p>'+actions;let el0=document.getElementById('eventList');if(el0)el0.innerHTML='';return;}
+    let actionsFor=e=>{let t=String(e.title||'').toLowerCase();let btn=(page,label,cls)=>'<button class="btn '+(cls||'btn-ghost')+'" onclick="go(\''+page+'\')">'+label+'</button>';let inner;
+      if(t.indexOf('misi')>=0)inner=btn('misi','Ikut Misi','btn-p')+btn('jelajahi','Baca Novel');
+      else if(t.indexOf('kontrak')>=0)inner=btn('royalti','Lihat Syarat Kontrak','btn-p')+btn('tulis','Tulis Novel');
+      else if(t.indexOf('royalti')>=0)inner=btn('royalti','Lihat Royalti','btn-p')+btn('tulis','Mulai Menulis');
+      else if(t.indexOf('premium')>=0||t.indexOf('koin')>=0)inner=btn('koin','Lihat Koin','btn-p')+btn('misi','Misi Diamond');
+      else inner=btn('tulis','Tulis Novel','btn-p')+btn('jelajahi','Jelajahi Novel');
+      return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+inner+'</div>';};
+    if(!list.length){info.innerHTML='<h3>Program yang Sedang Berlangsung</h3><p>Royalti penulis 70% untuk novel berkontrak dan misi harian berhadiah diamond sedang berjalan. Diamond hanya dari Misi Harian, tidak bisa dibeli dan tidak bisa ditukar jadi koin.</p>'+actionsFor({title:'Misi Harian'});let el0=document.getElementById('eventList');if(el0)el0.innerHTML='';return;}
     let main=list[0],rest=list.slice(1);
-    info.innerHTML='<h3>'+escHtml(main.title)+'</h3>'+metaHtml(main)+bodyHtml(main)+actions;
+    info.innerHTML='<h3>'+escHtml(main.title)+'</h3>'+metaHtml(main)+bodyHtml(main)+actionsFor(main);
     let el=document.getElementById('eventList');
-    if(el)el.innerHTML=rest.map(e=>'<div class="event-card"><h3>'+escHtml(e.title)+'</h3>'+metaHtml(e)+bodyHtml(e)+actions+'</div>').join('');
+    if(el)el.innerHTML=rest.map(e=>'<div class="event-card"><h3>'+escHtml(e.title)+'</h3>'+metaHtml(e)+bodyHtml(e)+actionsFor(e)+'</div>').join('');
   }catch(e){/* event bawaan tetap tampil */}
 }
 function showEventTerms(){openModal('eventTermsModal')}
