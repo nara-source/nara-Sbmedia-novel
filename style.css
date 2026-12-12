@@ -438,3 +438,14 @@ img{max-width:100%}
   .reader-topbar{gap:6px;padding:8px 10px}
   .reader-topbar .btn{padding:8px 12px;font-size:13px;white-space:nowrap}
 }
+
+/* ===== Perbaikan 2026-12-13 (2): reader nav + sampul cepat ===== */
+/* Modal reader setinggi 100dvh: padding modal 16px membuat bilah
+   navigasi bawah terdorong keluar tepi bawah layar dan menimpa
+   baris teks terakhir saat menggulir. */
+#readerModal{padding:0}
+#readerNav .btn:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.5);box-shadow:none}
+#readerNav .btn:disabled:hover{transform:none}
+.reader-main{scroll-padding-bottom:96px}
+#readerContent .reader-col{padding-bottom:120px}
+@media(max-width:720px){#readerContent .reader-col{padding-bottom:96px}}
