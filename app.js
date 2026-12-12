@@ -73,7 +73,7 @@ let currentGenreFilter="";
 let currentNovel=null,currentChapter=0;
 let draftBagian=JSON.parse(localStorage.getItem("nara_draft_bagian")||"[]");
 let draftDetail=JSON.parse(localStorage.getItem("nara_draft_detail")||"null");
-let bannerIdx=0,bannerTimer=null,bannerCount=4;
+let bannerIdx=0,bannerTimer=null,bannerCount=5;
 let banner2List=[],banner2Idx=0,banner2Timer=null;
 let siteSettings={};
 /* Penempatan banner halaman: kunci = placement di site_banners,
@@ -809,16 +809,24 @@ function loadTickerEvents(){
 function renderTicker(){
   let track=document.getElementById('tickerTrack');if(!track)return;
   loadTickerEvents();
-  function evPeriode(e){if(!e||!e.body)return '';let m=String(e.body).match(/Periode\s*:?\s*[^.\n]{1,60}/i);return m?m[0].replace(/\s+$/,''):''}
   let items=[];
+  function evPage(e){let t=String(e.title||'').toLowerCase();
+    if(t.indexOf('royalti')>=0||t.indexOf('kontrak')>=0)return 'royalti';
+    if(t.indexOf('misi')>=0)return 'misi';
+    if(t.indexOf('tulis')>=0||t.indexOf('terbit')>=0)return 'tulis';
+    if(t.indexOf('koin')>=0||t.indexOf('premium')>=0)return 'koin';
+    return 'event';}
   let evs=(_tickerEvents||[]).filter(e=>e&&e.is_active!==false&&e.title&&!isPrizeEvent(e));
   evs.forEach(e=>{
-    let per=evPeriode(e);
-    items.push({text:'Event sedang berlangsung: '+e.title+(per?' — '+per:'')+'. Klik untuk detailnya.',page:'event'});
+    items.push({text:'Sedang berlangsung: '+e.title+'. Klik untuk detailnya.',page:evPage(e)});
   });
-  items.push({text:'Misi Harian sedang berjalan: check-in dan baca 10 menit untuk dapat diamond gratis.',page:'misi'});
-  items.push({text:'Program royalti penulis sedang berjalan: bagi hasil 70% untuk penulis, novel 1.000+ pembaca bisa diajukan kontrak.',page:'royalti'});
-  items.push({text:'Undang teman sedang berjalan: teman top-up pertama minimal Rp25.000, kamu dapat hingga 100 koin.',page:'undang'});
+  if(!items.length){
+    items.push({text:'Sedang berlangsung: Royalti Penulis 70%. Klik untuk detailnya.',page:'royalti'});
+    items.push({text:'Sedang berlangsung: Misi Harian Berhadiah Diamond. Klik untuk detailnya.',page:'misi'});
+    items.push({text:'Sedang berlangsung: Tulis Novelmu, Terbitkan Ceritamu. Klik untuk detailnya.',page:'tulis'});
+    items.push({text:'Sedang berlangsung: Kontrak Penulis Nara Novel. Klik untuk detailnya.',page:'royalti'});
+    items.push({text:'Sedang berlangsung: Baca Bab Premium Pakai Koin. Klik untuk detailnya.',page:'koin'});
+  }
   let htmlItems=items.map(it=>'<span class="ticker-item"><b>•</b> <a href="/'+it.page+'" onclick="event.preventDefault();go(\''+it.page+'\')">'+escHtml(it.text)+'</a></span>');
   let group='<span class="ticker-group">'+htmlItems.join('<span class="ticker-sep">•</span>')+'</span>';
   let html=group+'<span class="ticker-group" aria-hidden="true">'+htmlItems.join('<span class="ticker-sep">•</span>')+'</span>';
@@ -985,9 +993,8 @@ async function loadSiteBanners(){
     let groups={};all.filter(b=>!isPrizeBanner(b)).forEach(b=>{let pl=(b.placement||'home');(groups[pl]=groups[pl]||[]).push(b)});
     let list=groups['home']||[];
     if(list.length){
-      let sakuraSlide='<div class="slide" onclick="go(\'jelajahi\')" role="link"><img src="/assets/decor/banner5-sakura-anime.webp"><div class="slide-content"><span class="badge"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none"><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.6" rx="2.5" ry="3.4" transform="rotate(288 12 12)"/></svg> MEMBACA DI BAWAH SAKURA</span><h2>Membaca di Bawah<br>Sakura</h2><p>Cerita hangat menanti di bawah kelopak sakura.</p><div class="slide-actions"><button class="btn btn-pink" onclick="go(\'jelajahi\')">Jelajahi Novel</button><button class="btn btn-ghost" onclick="go(\'tulis\')">Tulis Cerita</button></div></div></div>';
       let track=document.getElementById('bannerTrack');
-      if(track){track.innerHTML=list.map(bannerSlideHTML).join('')+sakuraSlide;bannerCount=list.length+1;bannerIdx=0;goBanner(0);startBanner();}
+      if(track){track.innerHTML=list.map(bannerSlideHTML).join('');bannerCount=list.length;bannerIdx=0;goBanner(0);startBanner();}
     }
     renderBanner2(groups['home-2']||[]);
     applyPageBanners(groups);
